@@ -91,21 +91,28 @@ export function run(command: string, args: readonly string[], input?: string): P
 
 // at a line start, maybe behind an emoji, a bullet or other non-letters
 const GENERATED = new RegExp(`^[^\\p{L}\\n]*${['Generated', 'with'].join('\\s+')}\\b`, 'imu');
-// The shapes trailers come in: a hyphenated key ("Some-Key: value"), or any key whose value holds
-// a bracketed email address. A plain one-word key ("Note: ...") is ordinary prose.
-const TRAILER_LIKE = [
-  /^\s*[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+\s*:\s*\S/,
-  // no @ before the @, so a long run of them can't be tried at every split
-  /^\s*[A-Za-z0-9-]+\s*:.*<[^<>\s@]+@[^<>\s]+>/,
-];
+// The shapes trailers come in. A hyphenated key starting with a letter ("Some-Key: value", but
+// not a date) closing the message. Or, on any line after the subject, a key of up to 40
+// characters whose value holds a bracketed email address (no @ before the @, so a long run of
+// them can't be tried at every split). A plain one-word key ("Note: ...") is ordinary prose.
+const HYPHENATED_KEY = /^\s*[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+\s*:\s*\S/;
+const KEYED_EMAIL = /^\s*[^:\s][^:]{0,39}:.*<[^<>\s@]+@[^<>\s]+>/;
 
-// a trailer-shaped line in the last paragraph, leaving out the subject line. git only calls a
-// block trailers when most of it looks like them, and never looks inside the first paragraph.
+// git only calls a block trailers when most of it looks like them, at the very end, and never
+// looks inside the first paragraph; these shapes cover what it leaves out
 function hasTrailerLikeLine(message: string): boolean {
-  const paragraphs = message.trim().split(/\n[ \t]*\n/);
+  const text = message.trim();
+  if (
+    text
+      .split('\n')
+      .slice(1)
+      .some((line) => KEYED_EMAIL.test(line))
+  )
+    return true;
+  const paragraphs = text.split(/\n[ \t]*\n/);
   const last = (paragraphs.at(-1) ?? '').split('\n');
   const lines = paragraphs.length === 1 ? last.slice(1) : last;
-  return lines.some((line) => TRAILER_LIKE.some((shape) => shape.test(line)));
+  return lines.some((line) => HYPHENATED_KEY.test(line));
 }
 
 export async function commitMessageLeaks(message: string, hash: string): Promise<Leak[]> {

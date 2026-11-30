@@ -190,6 +190,24 @@ describe('commit messages', () => {
     ]);
   });
 
+  it('a dated line closing the message is prose, not a trailer', async () => {
+    expect(await leakKinds('fix: x\n\nWords.\n2026-11-30: shipped the first part\n')).toEqual([]);
+  });
+
+  it('a key and a bracketed email anywhere after the subject is trailer-like', async () => {
+    expect(await leakKinds(`feat: x\n\nThanks: ${ATTRIBUTION_VALUE}\n\nMore words.\n`)).toEqual([
+      'trailer-like',
+    ]);
+    expect(await leakKinds(`feat: x\n\nWords.\nHelped out by: ${ATTRIBUTION_VALUE}\n`)).toEqual([
+      'trailer-like',
+    ]);
+  });
+
+  it('a long sentence that happens to hold a colon and an email is prose', async () => {
+    const sentence = `A sentence well past forty characters before its colon: ${ATTRIBUTION_VALUE}`;
+    expect(await leakKinds(`feat: x\n\n${sentence}\n\nMore words.\n`)).toEqual([]);
+  });
+
   it('a long line of at signs is checked quickly', async () => {
     const message = `feat: x\n\nWords.\nThanks: <${'a@'.repeat(100_000)}\n`;
     const started = performance.now();
