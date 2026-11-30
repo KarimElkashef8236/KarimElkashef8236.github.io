@@ -373,6 +373,31 @@ describe('workflow policy', () => {
       'anchor',
     ],
     [
+      'a flow-style step with uses',
+      () => swap(`      - uses: pnpm/action-setup@${SHA} # v6.1.1`, '      - { uses: someone/tool@main }'),
+      'flow-style',
+    ],
+    [
+      'a flow-style step with run',
+      () => swap('      - run: pnpm e2e:ci', '      - { run: "pnpm e2e:ci" }'),
+      'flow-style',
+    ],
+    [
+      'an anchor on a run block',
+      () => swap('      - run: pnpm e2e:ci', '      - run: &x |\n          pnpm e2e:ci'),
+      'anchor',
+    ],
+    [
+      'a tag on a run block',
+      () => swap('      - run: pnpm e2e:ci', '      - run: !!str |\n          pnpm e2e:ci'),
+      'tag',
+    ],
+    [
+      'a complex key',
+      () => swap('      - run: pnpm e2e:ci', '      - run: pnpm e2e:ci\n        ? weird\n        : value'),
+      'complex',
+    ],
+    [
       'a merge key',
       () => swap('      - run: pnpm e2e:ci', '      - run: pnpm e2e:ci\n        env:\n          <<: {}'),
       'merge key',

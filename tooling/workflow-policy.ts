@@ -6,6 +6,8 @@
 interface YamlNode {
   readonly key: string;
   value: string;
+  // the value as written on the key's own line, before a block scalar pulls in the lines below
+  readonly inline: string;
   readonly line: number;
   readonly raw: string;
   readonly indent: number;
@@ -16,7 +18,16 @@ interface YamlNode {
 const stripComment = (text: string): string => text.replace(/\s+#.*$/, '');
 
 function parse(text: string): YamlNode[] {
-  const root: YamlNode = { key: '', value: '', line: 0, raw: '', indent: -1, item: false, children: [] };
+  const root: YamlNode = {
+    key: '',
+    value: '',
+    inline: '',
+    line: 0,
+    raw: '',
+    indent: -1,
+    item: false,
+    children: [],
+  };
   const stack: YamlNode[] = [root];
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
@@ -30,6 +41,7 @@ function parse(text: string): YamlNode[] {
     // 'on' and "on" are the same key as on
     const key = match ? (match[1] ?? '').replace(/^(['"])(.*)\1$/, '$2') : '';
     let value = match ? (match[2] ?? '').trim() : content;
+    const inline = value;
     // block scalars (run: |) swallow every deeper line as text
     if (/^[|>][-+]?$/.test(value)) {
       const block: string[] = [];
@@ -47,7 +59,7 @@ function parse(text: string): YamlNode[] {
       if (top?.item && indent === top.indent + 2 && !item) break;
       stack.pop();
     }
-    const node: YamlNode = { key, value, line: i + 1, raw, indent, item, children: [] };
+    const node: YamlNode = { key, value, inline, line: i + 1, raw, indent, item, children: [] };
     (stack.at(-1) ?? root).children.push(node);
     stack.push(node);
   }
@@ -107,11 +119,19 @@ export function checkWorkflow(text: string, file: string): string[] {
   const topPermissions = top.find((n) => n.key === 'permissions');
   if (topPermissions?.value !== '{}') at(topPermissions, 'top-level permissions must be {}');
 
-  // YAML this parser can't follow: flow style beyond the reviewed lists, anchors, aliases, merges
-  for (const node of all.filter((n) => n.key !== 'run')) {
+  // YAML this parser can't follow: flow style beyond the reviewed lists (a whole step in { }
+  // included), anchors, aliases, tags, complex keys and merges. Checked on what each line says,
+  // so a run block gets no exemption.
+  for (const node of all) {
+    const head = node.key === '' ? node.inline : node.key;
+    if (/^[?:]/.test(head)) at(node, 'no complex keys (? or :): write plain keys');
+    if (/^[{[]/.test(node.key)) at(node, 'no flow-style { } or [ ] steps or keys');
+    if (/^[&*]/.test(node.key) || /^[&*]/.test(node.inline)) {
+      at(node, 'no anchors or aliases: write the values out');
+    }
+    if (/^!/.test(node.key) || /^!/.test(node.inline)) at(node, 'no tags (!): write plain values');
     if (node.key === '<<') at(node, 'no merge keys (<<): write the values out');
-    if (/^[&*]/.test(node.value)) at(node, 'no anchors or aliases: write the values out');
-    if (/^[{[]/.test(node.value) && !REVIEWED_FLOW.has(`${node.key}: ${node.value}`)) {
+    if (/^[{[]/.test(node.inline) && !REVIEWED_FLOW.has(`${node.key}: ${node.inline}`)) {
       at(node, 'no flow-style { } or [ ] values beyond the reviewed lists');
     }
   }
