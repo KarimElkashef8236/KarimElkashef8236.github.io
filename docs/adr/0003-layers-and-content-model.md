@@ -40,9 +40,10 @@ The content model:
   Everything else fails, including `javascript:` in any spelling. The https form is checked with a
   strict pattern rather than a URL parser, since the pure layers have no `URL` global and a lenient
   parser accepts more than a portfolio link needs.
-- `parseContent(files, buildDate)` takes every content file as a map of path to parsed value, runs
-  the parser registered for each path, then a cross-reference pass. Every error names the file and
-  the dotted key path.
+- `parseContent(files, buildDate)` takes every content file as a map of path to parsed value and
+  runs the parser registered for each path. It has a place for checks across files, which stays
+  empty until there's more than one kind of file. Every error names the file and the dotted key
+  path.
 - Dates are strings (`YYYY-MM-DD`, `YYYY-MM`), never `Date` objects, so no time zone can shift a
   day. The build date is passed in, so the models stay pure and two builds of the same content give
   the same bytes.

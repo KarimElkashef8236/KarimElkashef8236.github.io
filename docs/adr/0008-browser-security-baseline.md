@@ -69,7 +69,8 @@ CSP, `X-Frame-Options`, `Referrer-Policy`, `X-Content-Type-Options`, `Permission
 
 - Any future need for inline code, a third-party host or a framed embed is a visible change to
   this policy and to its test, not something that slips in.
-- Trusted Types only protect browsers that enforce them from a meta tag; the e2e suite records
-  which engines do.
+- Trusted Types only protect browsers that enforce them from a meta tag. The e2e suite tries a
+  string HTML sink in each engine and skips only where an engine has no Trusted Types at all;
+  Chromium and WebKit both enforce it from the meta tag.
 - If the site ever moves to a host that can send headers, the same policy moves to a header and
   gains `frame-ancestors 'none'` and reporting.
