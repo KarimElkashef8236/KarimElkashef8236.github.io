@@ -94,6 +94,10 @@ interface LockGraph {
 const unquote = (text: string): string => text.trim().replace(/^'(.*)'$/, '$1');
 const nameOf = (key: string): string => key.slice(0, key.indexOf('@', 1));
 const versionOf = (key: string): string => key.slice(key.indexOf('@', 1) + 1).replace(/\(.*$/, '');
+// An npm alias ("my-zod: zod@3.25.76") names the real package in its value. A plain version
+// starts with a digit, and any @ in it sits inside a peer suffix in parentheses.
+const isAliased = (value: string): boolean => /^[^\d(][^(]*@/.test(value);
+const target = (name: string, value: string): string => (isAliased(value) ? value : `${name}@${value}`);
 
 function readLock(text: string): LockGraph {
   const deps = new Map<string, string[]>();
@@ -110,6 +114,9 @@ function readLock(text: string): LockGraph {
     if (section === 'importers') {
       const name = /^ {6}('?[^':]+'?):\s*$/.exec(line)?.[1];
       if (name) direct.add(unquote(name));
+      // the version line under a direct dependency names the real package when it's an alias
+      const version = /^ {8}version:\s*(\S+)\s*$/.exec(line)?.[1];
+      if (version && isAliased(unquote(version))) direct.add(nameOf(unquote(version)));
     } else if (section === 'snapshots') {
       const key = /^ {2}(?! )(.+?):\s*(\{\})?\s*$/.exec(line)?.[1];
       if (key) {
@@ -121,7 +128,7 @@ function readLock(text: string): LockGraph {
       if (/^ {4}(dependencies|optionalDependencies):\s*$/.test(line)) inDeps = true;
       else if (/^ {4}\S/.test(line)) inDeps = false;
       const dep = inDeps && current ? /^ {6}('?[^':]+'?):\s*(\S+)\s*$/.exec(line) : null;
-      if (dep && current) deps.get(current)?.push(`${unquote(dep[1] ?? '')}@${unquote(dep[2] ?? '')}`);
+      if (dep && current) deps.get(current)?.push(target(unquote(dep[1] ?? ''), unquote(dep[2] ?? '')));
     }
   }
   return { deps, direct };

@@ -177,6 +177,22 @@ describe('the accepted zod advisory stays on its one reviewed path', () => {
     expect(lockfileProblems(lock('', importer)).join('\n')).toContain('the project itself');
   });
 
+  it('an old zod reached through an npm alias fails', () => {
+    const extra = '\n  some-lib@1.0.0:\n    dependencies:\n      my-zod: zod@3.25.76\n';
+    expect(lockfileProblems(lock(extra)).join('\n')).toContain('some-lib@1.0.0');
+  });
+
+  it('chromium-bidi reached through an npm alias fails', () => {
+    const extra =
+      '\n  other-tool@2.0.0:\n    dependencies:\n      bidi: chromium-bidi@17.0.2(devtools-protocol@0.0.1)\n';
+    expect(lockfileProblems(lock(extra)).join('\n')).toContain('other-tool@2.0.0');
+  });
+
+  it('a direct dependency on zod under an alias fails', () => {
+    const importer = '\n      my-zod:\n        specifier: npm:zod@3.25.76\n        version: zod@3.25.76';
+    expect(lockfileProblems(lock('', importer)).join('\n')).toContain('the project itself depends on zod');
+  });
+
   it('a zod at 4.6.6 or later may come from anywhere', () => {
     const extra = '\n  zod@4.6.7: {}\n\n  some-lib@1.0.0:\n    dependencies:\n      zod: 4.6.7\n';
     expect(lockfileProblems(lock(extra))).toEqual([]);
