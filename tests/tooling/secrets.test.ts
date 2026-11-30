@@ -23,11 +23,11 @@ describe('secret scan', () => {
     expect(GITLEAKS_IMAGE).toMatch(/^ghcr\.io\/gitleaks\/gitleaks:v8\.30\.1@sha256:[0-9a-f]{64}$/);
   });
 
-  it('scans a bare clone of the history and the built site, never the working tree', () => {
+  it('scans a mirror clone of every ref and the built site, never the working tree', () => {
     const plan = secretScanPlan('/work/site', '/tmp/scan');
     expect(plan.clone).toEqual([
       'clone',
-      '--bare',
+      '--mirror',
       '--no-local',
       '--quiet',
       '/work/site',

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { depsDocProblems, parseDepsDoc, type Pins } from '../../tooling/deps-doc.ts';
+import { depsDocProblems, parseDepsDoc, pinsInWorkflow, type Pins } from '../../tooling/deps-doc.ts';
+import { GITLEAKS_IMAGE } from '../../tooling/secrets.ts';
 
 const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
@@ -10,10 +11,14 @@ const realPins = (): Pins => {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
   };
+  const workflow = pinsInWorkflow(read('.github/workflows/ci.yml'));
+  const [gitleaksName = '', gitleaksRef = ''] = GITLEAKS_IMAGE.split(/:(?=v)/);
   return {
     runtime: pkg.dependencies ?? {},
     dev: pkg.devDependencies ?? {},
     toolchain: { node: read('.node-version').trim(), pnpm: pkg.packageManager.replace(/^pnpm@/, '') },
+    action: workflow.actions,
+    image: { ...workflow.images, [gitleaksName]: gitleaksRef },
   };
 };
 
@@ -83,6 +88,27 @@ describe('docs/deps.md', () => {
   it('a review of something no longer used is caught', () => {
     const doc = `${fixtureDoc}\n${entry('old-thing 9.9.9 (dev)')}`;
     expect(depsDocProblems(fixturePins, doc).join('\n')).toContain('old-thing');
+  });
+
+  it('reads action SHAs and image digests from a workflow', () => {
+    const sha = 'c'.repeat(40);
+    const digest = 'd'.repeat(64);
+    const workflow = [
+      `      - uses: actions/checkout@${sha} # v7.0.1`,
+      `      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:${digest}`,
+      `      - uses: actions/checkout@${sha} # v7.0.1`,
+    ].join('\n');
+    expect(pinsInWorkflow(workflow)).toEqual({
+      actions: { 'actions/checkout': sha },
+      images: { 'mcr.microsoft.com/playwright': `v1.64.1-noble@sha256:${digest}` },
+    });
+  });
+
+  it('an action or image without a review is caught', () => {
+    const pins = { ...fixturePins, action: { 'actions/checkout': 'e'.repeat(40) }, image: {} };
+    expect(depsDocProblems(pins, fixtureDoc).join('\n')).toContain(
+      `actions/checkout ${'e'.repeat(40)} (action)`,
+    );
   });
 
   it('a toolchain review at the wrong version is caught', () => {

@@ -1,7 +1,8 @@
-// docs/deps.md holds a seven-point review for every direct dependency and the toolchain.
-// This keeps the doc and the pins in step.
+// docs/deps.md holds a seven-point review for every direct dependency, the toolchain, every
+// GitHub Action pinned in CI and every container image. This keeps the doc and the pins in step.
 
-export type EntryKind = 'runtime' | 'dev' | 'toolchain';
+export const ENTRY_KINDS = ['toolchain', 'runtime', 'dev', 'action', 'image'] as const;
+export type EntryKind = (typeof ENTRY_KINDS)[number];
 
 export interface DepEntry {
   readonly name: string;
@@ -14,6 +15,10 @@ export interface Pins {
   readonly runtime: Readonly<Record<string, string>>;
   readonly dev: Readonly<Record<string, string>>;
   readonly toolchain: Readonly<Record<string, string>>;
+  // action name to commit SHA
+  readonly action?: Readonly<Record<string, string>>;
+  // image name to tag@sha256:digest
+  readonly image?: Readonly<Record<string, string>>;
 }
 
 export const REVIEW_POINTS = [
@@ -45,17 +50,36 @@ export function parseDepsDoc(text: string): DepEntry[] {
   return entries;
 }
 
+// the actions (by commit SHA) and container images (by digest) a workflow uses
+export function pinsInWorkflow(text: string): {
+  actions: Record<string, string>;
+  images: Record<string, string>;
+} {
+  const actions: Record<string, string> = {};
+  const images: Record<string, string> = {};
+  for (const match of text.matchAll(/^\s*-?\s*uses:\s*([\w.-]+\/[\w./-]+)@([0-9a-f]{40})\b/gm)) {
+    actions[match[1] ?? ''] = match[2] ?? '';
+  }
+  for (const match of text.matchAll(
+    /^\s*image:\s*([^\s:]+(?:\/[^\s:]+)*):([^\s@]+@sha256:[0-9a-f]{64})\s*$/gm,
+  )) {
+    images[match[1] ?? ''] = match[2] ?? '';
+  }
+  return { actions, images };
+}
+
 export function depsDocProblems(pins: Pins, text: string): string[] {
   const entries = parseDepsDoc(text);
-  const expected: { name: string; version: string; kind: EntryKind }[] = [
-    ...Object.entries(pins.toolchain).map(([name, version]) => ({
-      name,
-      version,
-      kind: 'toolchain' as const,
-    })),
-    ...Object.entries(pins.runtime).map(([name, version]) => ({ name, version, kind: 'runtime' as const })),
-    ...Object.entries(pins.dev).map(([name, version]) => ({ name, version, kind: 'dev' as const })),
-  ];
+  const groups: Record<EntryKind, Readonly<Record<string, string>>> = {
+    toolchain: pins.toolchain,
+    runtime: pins.runtime,
+    dev: pins.dev,
+    action: pins.action ?? {},
+    image: pins.image ?? {},
+  };
+  const expected = ENTRY_KINDS.flatMap((kind) =>
+    Object.entries(groups[kind]).map(([name, version]) => ({ name, version, kind })),
+  );
   const problems: string[] = [];
 
   for (const want of expected) {
@@ -72,8 +96,12 @@ export function depsDocProblems(pins: Pins, text: string): string[] {
     }
   }
 
+  // action and image reviews only count as stale when the caller passed those pins
+  const checked = new Set<string>(['runtime', 'dev', 'toolchain']);
+  if (pins.action) checked.add('action');
+  if (pins.image) checked.add('image');
   for (const entry of entries) {
-    if (!['runtime', 'dev', 'toolchain'].includes(entry.kind)) continue;
+    if (!checked.has(entry.kind)) continue;
     const used = expected.some(
       (e) => e.name === entry.name && e.version === entry.version && e.kind === entry.kind,
     );

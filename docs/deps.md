@@ -300,3 +300,108 @@ version.
   advisories for 17.13.0.
 - Size: 1 package, about 257 kB unpacked.
 - Alternatives: declaring the handful of globals by hand.
+
+## CI actions and container images
+
+Every action in `.github/workflows/ci.yml` is pinned to a full commit SHA, and every container
+image to a digest. Each SHA was resolved from its release tag through the GitHub API on
+2026-11-30 and matched the reviewed value. A test fails if CI uses an action or image without a
+review here at that exact pin.
+
+## actions/checkout 3d3c42e5aac5ba805825da76410c181273ba90b1 (action)
+
+- What: checks out the repo in each CI job. Release v7.0.1, 2026-07-20.
+- Why: every job needs the source.
+- Optional: no.
+- License: MIT.
+- Security: GitHub's own action. Used with `persist-credentials: false`, so the token isn't left
+  in the git config for later steps.
+- Size: one JavaScript action on the runner's Node 24.
+- Alternatives: a hand-written `git clone` step (needs the token handled by hand).
+
+## actions/setup-node 949feb2413d6458794dcd2491c4babbbce0c15c1 (action)
+
+- What: installs the Node version named in `.node-version`. Release v7.1.0, 2026-10-08.
+- Why: CI runs exactly the Node version the repo pins.
+- Optional: no.
+- License: MIT.
+- Security: GitHub's own action. Used with `package-manager-cache: false` and no `cache` input,
+  so nothing is restored from a cache another run wrote.
+- Size: one JavaScript action on the runner's Node 24.
+- Alternatives: the Node that ships in the container image (a different version than the pin).
+
+## pnpm/action-setup 73e46992e05b19abd31f2f3c20e0e7370d762115 (action)
+
+- What: installs the pnpm version named in `packageManager`. Release v6.1.1, 2026-11-03.
+- Why: CI runs exactly the pnpm version the repo pins, with its install hardening.
+- Optional: no.
+- License: MIT.
+- Security: maintained by the pnpm team. Used without `run_install` and without `cache`; the
+  install is a separate `pnpm install --frozen-lockfile --ignore-scripts` step.
+- Size: one JavaScript action on the runner's Node 24.
+- Alternatives: Corepack (being removed from Node); `npm install -g pnpm` in a run step.
+
+## actions/upload-artifact cf430e030ddbb5b0abf93d22962f4752f3646cd9 (action)
+
+- What: keeps the Playwright report (and the Lighthouse reports when that job fails) as a run
+  artifact. Release v7.0.2, 2026-10-07.
+- Why: the report holds the layout captures for a human look at each run.
+- Optional: yes, but then nobody sees the captures.
+- License: MIT.
+- Security: GitHub's own action. Kept for 7 days at most, only report folders, no hidden files.
+  The reports show this site's own pages only.
+- Size: one JavaScript action on the runner's Node 24.
+- Alternatives: none built in.
+
+## actions/upload-pages-artifact fc324d3547104276b827a68afc52ff2a11cc49c9 (action)
+
+- What: packs `dist` as the Pages artifact. Release v5.0.0, 2026-04-10.
+- Why: the deploy job publishes exactly the dist the build job verified.
+- Optional: no, Pages deploys from this artifact.
+- License: MIT.
+- Security: GitHub's own action. It leaves out `.git`, `.github` and every dotfile, keeps the
+  artifact for 1 day, and calls actions/upload-artifact pinned by SHA itself (its v7.0.0), so
+  SHA pinning holds all the way down.
+- Size: a composite action (tar plus the nested upload).
+- Alternatives: none for Pages deploys from Actions.
+
+## actions/deploy-pages 368f82528645a54fb793d4d04e342629a3f51346 (action)
+
+- What: deploys the Pages artifact to GitHub Pages. Release v5.0.1, 2026-09-01.
+- Why: the only step that publishes the site, and the only job with `pages: write` and
+  `id-token: write`.
+- Optional: no.
+- License: MIT.
+- Security: GitHub's own action. It runs only on main, after every check, in the `github-pages`
+  environment, which only accepts main.
+- Size: one JavaScript action on the runner's Node 24.
+- Alternatives: the legacy branch publisher (publishes the repo as it is, with no checks).
+
+## mcr.microsoft.com/playwright v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f (image)
+
+- What: Microsoft's official Playwright image on Ubuntu 24.04 with the matching browsers.
+- Why: the build, e2e and Lighthouse jobs run inside it, so the browsers match @playwright/test
+  1.64.1 exactly and the build has a browser when it needs one.
+- Optional: no.
+- License: Apache-2.0 (Playwright); the browsers carry their own licenses.
+- Security: pinned by digest, read with `docker buildx imagetools inspect` without pulling. The
+  jobs run it as user 1001 (not root), never privileged.
+- Size: a large image (the three browsers and their system libraries), pulled once per job.
+- Alternatives: installing browsers on the bare runner each run (slower, and their system
+  libraries drift with the runner image).
+
+## ghcr.io/gitleaks/gitleaks v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f (image)
+
+- What: the official gitleaks image, a secret scanner.
+- Why: scans the whole git history and the built site for keys and tokens, in CI and on any
+  machine with Docker (`pnpm secrets`).
+- Optional: GitHub's own secret scanning and push protection cover pushes; this also covers the
+  built output and runs before anything is pushed.
+- License: MIT.
+- Security: pinned by digest. It runs with no network, a read-only root file system and
+  read-only mounts of a mirror clone and of dist, never the working tree, and its output is
+  redacted. gitleaks is feature-complete and gets security fixes only; its successor gets a look
+  once its next major is stable.
+- Size: a small Alpine-based image.
+- Alternatives: gitleaks-action (its own license terms, a license check that calls out to a third
+  party, and an unchecked binary download); trufflehog (AGPL, heavier).

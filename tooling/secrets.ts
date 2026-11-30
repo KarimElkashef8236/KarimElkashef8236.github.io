@@ -1,4 +1,4 @@
-// Secret scan with gitleaks from its official image, pinned by digest. It scans a bare clone of
+// Secret scan with gitleaks from its official image, pinned by digest. It scans a mirror clone of
 // the history (so the working tree and everything else under .git stay out of the container) and
 // the built dist, with no network, a read-only root file system and redacted output.
 // Docker is optional on a laptop: without it the scan prints a notice and CI runs it instead.
@@ -36,7 +36,8 @@ export function gitleaksArgs(mode: 'git' | 'dir', hostPath: string): string[] {
 export function secretScanPlan(root: string, scratch: string): { clone: string[]; scans: string[][] } {
   const bare = `${scratch}/repo.git`;
   return {
-    clone: ['clone', '--bare', '--no-local', '--quiet', root, bare],
+    // --mirror copies every ref, including the remote-tracking ones a CI checkout has
+    clone: ['clone', '--mirror', '--no-local', '--quiet', root, bare],
     scans: [gitleaksArgs('git', bare), gitleaksArgs('dir', `${root}/dist`)],
   };
 }
