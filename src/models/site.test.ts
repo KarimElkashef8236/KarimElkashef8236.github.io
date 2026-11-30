@@ -44,6 +44,25 @@ describe('site content', () => {
     expect(site.notFound.body[0]?.[1]).toMatchObject({ href: '/', target: 'internal' });
   });
 
+  it('keeps the spaces next to links', () => {
+    const site = parseSite(skeleton(), SOURCE);
+    expect(site.intro[1]?.[0]).toBe('Meanwhile, my code lives on ');
+    expect(site.notFound.body[0]?.[0]).toBe("There's nothing at this address. ");
+  });
+
+  it('a piece between two links may be a single space, but never empty', () => {
+    const link = { text: 'A', href: '/a' };
+    const raw = skeleton();
+    raw.intro[0] = [link, ' ', link];
+    expect(parseSite(raw, SOURCE).intro[0]?.[1]).toBe(' ');
+    raw.intro[0] = [link, '', link];
+    expect(problems(raw)).toContain('intro.0.1');
+  });
+
+  it('still trims single-value fields', () => {
+    expect(parseSite({ ...skeleton(), name: '  Karim Elkashef  ' }, SOURCE).name).toBe('Karim Elkashef');
+  });
+
   it('rejects an unknown key with its path', () => {
     const { name, ...rest } = skeleton();
     expect(problems({ ...rest, nmae: name })).toMatch(/content\/site\.json: nmae: /);

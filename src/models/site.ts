@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import { ContentError } from './content-error.ts';
 import { linkInput, toLink, type Link, type LinkInput } from './link.ts';
-import { plainText } from './text.ts';
+import { inlineText, plainText } from './text.ts';
 
 export const SITE_ORIGIN = 'https://karimelkashef8236.github.io';
 
@@ -18,7 +18,7 @@ export interface Site {
 }
 
 const paragraph = v.pipe(
-  v.array(v.union([plainText(), linkInput], 'must be text or a link { text, href }'), 'must be a list'),
+  v.array(v.union([inlineText(), linkInput], 'must be text or a link { text, href }'), 'must be a list'),
   v.minLength(1, 'a paragraph needs at least one piece'),
   v.maxLength(20, 'a paragraph has at most 20 pieces'),
 );

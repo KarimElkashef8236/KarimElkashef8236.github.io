@@ -8,7 +8,9 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.pure.json && tsc -p tsconfig.client.json && tsc -p tsconfig.node.json",
+    "build": "pnpm build:client && pnpm build:site",
     "build:client": "vite build",
+    "build:site": "tsc -p tsconfig.site.json && node .build/site/main.js",
     "lint": "eslint . --max-warnings 0 && depcruise src --config .dependency-cruiser.cjs",
     "test": "vitest run",
     "tokens": "node tooling/design-values.ts",

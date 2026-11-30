@@ -69,14 +69,26 @@ export function textProblem(value: string): string | null {
   return null;
 }
 
+const allowedCharacters = v.check<string, (issue: v.CheckIssue<string>) => string>(
+  (value) => textProblem(value) === null,
+  (issue) => textProblem(issue.input) ?? 'has a character plain text can not hold',
+);
+
+// a single value such as a name or a title: surrounding spaces are trimmed
 export const plainText = (max = 400) =>
   v.pipe(
     v.string('must be text'),
-    v.check(
-      (value) => textProblem(value) === null,
-      (issue) => textProblem(issue.input) ?? 'has a character plain text can not hold',
-    ),
+    allowedCharacters,
     v.trim(),
+    v.minLength(1, 'must not be empty'),
+    v.maxLength(max, `must be at most ${String(max)} characters`),
+  );
+
+// a piece of a paragraph next to links: its spaces are part of the sentence, so they're kept
+export const inlineText = (max = 400) =>
+  v.pipe(
+    v.string('must be text'),
+    allowedCharacters,
     v.minLength(1, 'must not be empty'),
     v.maxLength(max, `must be at most ${String(max)} characters`),
   );

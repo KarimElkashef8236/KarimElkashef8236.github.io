@@ -13,6 +13,12 @@ export const MIXED_CASE_SCRIPT_URL = ['JaVaScRiPt', 'alert(1)'].join(':');
 // an inline HTML document as an href
 export const DATA_HTML_URL = ['data', 'text/html,<b>x</b>'].join(':');
 
+const BACKSLASH = char(0x5c);
+
+// a Windows drive path, like the one in C:\x
+export const DRIVE_PATH = ['C:', 'x'].join(BACKSLASH);
+export const windowsPath = (...parts: string[]): string => parts.join(BACKSLASH);
+
 // https://u:pw@example.com
 export const CREDENTIALS_URL = ['https://u', 'pw@example.com'].join(':');
 // https://user@example.com
