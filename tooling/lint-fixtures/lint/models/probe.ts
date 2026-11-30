@@ -25,8 +25,8 @@ export const reached = globalThis.document; // lint: no-restricted-properties
 export const fine = [Math.max(1, 2), JSON.stringify({}), new Map(), globalThis === globalThis];
 
 el.innerHTML = 'x'; // lint: no-restricted-syntax
-el['outerHTML'] = 'x'; // lint: no-restricted-syntax
-el[`insertAdjacentHTML`]('beforeend', 'x'); // lint: no-restricted-syntax
+el['outerHTML'] = 'x'; // lint: no-restricted-syntax x2
+el[`insertAdjacentHTML`]('beforeend', 'x'); // lint: no-restricted-syntax x2
 sinks.createContextualFragment('x'); // lint: no-restricted-syntax
 sinks.setHTMLUnsafe('x'); // lint: no-restricted-syntax
 sinks.parseHTMLUnsafe('x'); // lint: no-restricted-syntax

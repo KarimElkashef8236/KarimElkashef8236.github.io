@@ -19,3 +19,12 @@ setTimeout('1', 1); // lint: @typescript-eslint/no-implied-eval
 
 el.addEventListener('click', () => undefined); // lint: no-restricted-syntax
 el.addEventListener('click', () => undefined, { signal });
+
+// sinks reached without member access
+Reflect.set(el, 'innerHTML', 'x'); // lint: no-restricted-syntax
+Reflect.set(el, `outerHTML`, 'x'); // lint: no-restricted-syntax
+Object.assign(el, { innerHTML: 'x' }); // lint: no-restricted-syntax
+Object.assign(el, { srcdoc: 'x' }); // lint: no-restricted-syntax x2
+el.setAttribute('onclick', 'go()'); // lint: no-restricted-syntax
+el.setAttribute('srcdoc', 'x'); // lint: no-restricted-syntax x2
+el.setAttribute('title', 'fine');

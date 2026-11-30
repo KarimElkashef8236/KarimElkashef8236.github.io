@@ -18,11 +18,18 @@ ESLint with its core rules and typescript-eslint only, no security plugin, `--ma
 
 Everywhere in `src`:
 
-- Member access to HTML string sinks is banned however it's written (`a.b`, `a['b']` or
-  ``a[`b`]``): `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `createContextualFragment`,
-  `setHTMLUnsafe`, `parseHTMLUnsafe`, `parseFromString`, `srcdoc` and `writeln`.
-- `document.write` and `ownerDocument.write` are banned, and so is `dangerouslySetInnerHTML` as a
-  JSX attribute, an object key or a string.
+- HTML string sinks are banned however they're reached: member access written as `a.b`, `a['b']`
+  or ``a[`b`]``, the name as an object key (`Object.assign(el, { innerHTML })`), or the name as a
+  plain string or template literal (`Reflect.set(el, 'innerHTML', x)`). The sinks are `innerHTML`,
+  `outerHTML`, `insertAdjacentHTML`, `createContextualFragment`, `setHTMLUnsafe`,
+  `parseHTMLUnsafe`, `parseFromString`, `srcdoc` and `writeln`.
+- `setAttribute` with `srcdoc` or an `on...` name as a literal first argument is banned.
+- `document.write` is banned, whether reached as `document.write`, `ownerDocument.write` or
+  through another object (`window.document.write`), and so is `dangerouslySetInnerHTML` as a JSX
+  attribute, an object key or a string.
+- A key built at runtime (`el['inner' + 'HTML']`, or `setAttribute` with a computed name) can't
+  be seen by a syntax rule. The backstop for those is the Content Security Policy and Trusted
+  Types (ADR-0008): in Chromium and WebKit any string assigned to an HTML sink throws.
 - `no-eval`, `no-new-func`, `@typescript-eslint/no-implied-eval` and `no-script-url`.
 - `no-console`, except `warn` and `error`.
 - Type imports are separate statements (`consistent-type-imports`), which is what lets

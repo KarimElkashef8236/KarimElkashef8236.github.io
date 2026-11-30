@@ -12,7 +12,7 @@ export const wide = matchMedia('(min-width: 1px)').matches; // lint: no-restrict
 export const reached = globalThis.document; // lint: no-restricted-properties
 
 el.innerHTML = 'x'; // lint: no-restricted-syntax
-el['outerHTML'] = 'x'; // lint: no-restricted-syntax
+el['outerHTML'] = 'x'; // lint: no-restricted-syntax x2
 export const props = { dangerouslySetInnerHTML: 'x' }; // lint: no-restricted-syntax
 eval('1'); // lint: no-eval
 export const link = 'javascript:void(0)'; // lint: no-script-url

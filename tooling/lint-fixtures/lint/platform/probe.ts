@@ -8,7 +8,7 @@ export const read = readFile;
 export const cwd = process.cwd();
 
 el.innerHTML = 'x'; // lint: no-restricted-syntax
-el['insertAdjacentHTML']('beforeend', 'x'); // lint: no-restricted-syntax
+el['insertAdjacentHTML']('beforeend', 'x'); // lint: no-restricted-syntax x2
 eval('1'); // lint: no-eval
 export const made = new Function('return 1'); // lint: no-new-func, @typescript-eslint/no-implied-eval
 console.log('x'); // lint: no-console

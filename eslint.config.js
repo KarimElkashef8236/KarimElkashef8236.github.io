@@ -43,6 +43,15 @@ const SECURITY_SYNTAX = [
     `MemberExpression[computed=true][property.type='TemplateLiteral'][property.expressions.length=0][property.quasis.0.value.cooked=${SINK}]`,
     SINK_MESSAGE,
   ),
+  // a sink name as an object key (Object.assign) or as a plain string (Reflect.set)
+  ban(`Property[key.name=${SINK}]`, SINK_MESSAGE),
+  ban(`Property[key.value=${SINK}]`, SINK_MESSAGE),
+  ban(`Literal[value=${SINK}]`, SINK_MESSAGE),
+  ban(`TemplateLiteral[expressions.length=0][quasis.0.value.cooked=${SINK}]`, SINK_MESSAGE),
+  ban(
+    `CallExpression[callee.property.name='setAttribute'][arguments.0.value=/^(srcdoc|on[a-z]+)$/i]`,
+    'setAttribute with srcdoc or an event handler is banned: behavior lives in client controllers.',
+  ),
   ban(`MemberExpression[object.name='document'][property.name='write']`, WRITE_MESSAGE),
   ban(`MemberExpression[object.name='document'][property.value='write']`, WRITE_MESSAGE),
   // reached through another object, as in window.document.write
