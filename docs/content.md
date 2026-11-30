@@ -40,6 +40,8 @@ written in a view, so changing the words never means touching code.
 
 A paragraph is a list of 1 to 20 pieces. A text piece keeps its spaces, because the space before a
 link is part of the sentence, but it can't be empty or only spaces. Up to 400 characters a piece.
+Two links can't sit next to each other: put a text piece between them, such as `", "` or
+`" and "`, so they don't run together on the page.
 
 ```json
 [

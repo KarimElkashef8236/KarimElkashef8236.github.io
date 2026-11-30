@@ -27,8 +27,9 @@ The content model:
 
 - Content is plain JSON, validated with strict objects, so a typo'd key fails instead of being
   ignored.
-- Short copy is structured inline text: a paragraph is a list of plain strings and links. There's
-  no Markdown or raw HTML path in the short copy at all.
+- Short copy is structured inline text: a paragraph is a list of plain strings and links, with a
+  text piece between any two links so they never run together. There's no Markdown or raw HTML
+  path in the short copy at all.
 - Text is length-limited and rejects control characters, bidi controls, hidden characters
   (including variation selectors, so no emoji) and the dash family the house style avoids. A
   single value such as a name or a title is trimmed. A piece of a paragraph keeps its spaces,

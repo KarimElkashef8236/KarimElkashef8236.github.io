@@ -61,6 +61,15 @@ describe('site content', () => {
     }
   });
 
+  it('two links in a row need a text piece between them', () => {
+    const link = { text: 'A', href: '/a' };
+    const raw = skeleton();
+    raw.intro[0] = [link, link];
+    expect(problems(raw)).toContain('intro.0: two links in a row need a text piece between them');
+    raw.intro[0] = ['See ', link, ', ', link, '.'];
+    expect(parseSite(raw, SOURCE).intro[0]).toHaveLength(5);
+  });
+
   it('still trims single-value fields', () => {
     expect(parseSite({ ...skeleton(), name: '  Karim Elkashef  ' }, SOURCE).name).toBe('Karim Elkashef');
   });

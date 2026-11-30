@@ -21,6 +21,12 @@ const paragraph = v.pipe(
   v.array(v.union([inlineText(), linkInput], 'must be text or a link { text, href }'), 'must be a list'),
   v.minLength(1, 'a paragraph needs at least one piece'),
   v.maxLength(20, 'a paragraph has at most 20 pieces'),
+  // links back to back would render as one run of link text; a text piece has to sit between
+  v.check(
+    (items) =>
+      !items.some((item, i) => i > 0 && typeof item !== 'string' && typeof items[i - 1] !== 'string'),
+    'two links in a row need a text piece between them',
+  ),
 );
 
 const paragraphs = (max: number) =>
