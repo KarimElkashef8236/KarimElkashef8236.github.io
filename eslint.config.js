@@ -143,7 +143,12 @@ export default [
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
       parserOptions: {
-        project: ['./tsconfig.pure.json', './tsconfig.node.json', `./${PROBES}/tsconfig.json`],
+        project: [
+          './tsconfig.pure.json',
+          './tsconfig.client.json',
+          './tsconfig.node.json',
+          `./${PROBES}/tsconfig.json`,
+        ],
         tsconfigRootDir: import.meta.dirname,
       },
     },
