@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SITE_CSP } from '../../src/controllers/site/csp.ts';
-import { HOSTILE_SVGS, LOCAL_PATHS, SCRIPT_URL, SOURCE_MAP_COMMENT } from '../support/tripwires.ts';
+import {
+  HIDDEN_SCRIPT_URLS,
+  HOSTILE_SVGS,
+  LOCAL_PATHS,
+  SCRIPT_URL,
+  SOURCE_MAP_COMMENT,
+} from '../support/tripwires.ts';
 import { verifyBuild, type MachineDetails } from '../../tooling/verify-build.ts';
 
 const dirs: string[] = [];
@@ -267,12 +273,92 @@ describe('verifyBuild', () => {
       ['a comment', 'comment'],
       ['metadata', 'metadata'],
       ['an editor namespace', 'namespace'],
+      ['a script URL link', 'javascript:'],
+      ['a foreign object', '<foreignobject>'],
+      ['a doctype', 'DTD'],
+      ['an entity', 'DTD'],
+      ['a namespaced script', '<script>'],
+      ['a single-quoted encoded href', "isn't double-quoted"],
+      ['an imported stylesheet', '@import'],
     ])('%s fails', async (name, problem) => {
       expect(await check(await dist({ 'favicon.svg': HOSTILE_SVGS[name] ?? '' }))).toContain(problem);
     });
 
     it('every hostile SVG fixture is covered', () => {
-      expect(Object.keys(HOSTILE_SVGS)).toHaveLength(6);
+      expect(Object.keys(HOSTILE_SVGS)).toHaveLength(13);
+    });
+  });
+
+  describe('hidden script URLs', () => {
+    it.each(Object.entries(HIDDEN_SCRIPT_URLS))('%s in an href fails', async (_name, href) => {
+      const body = `<a href="${href}">x</a>`;
+      expect(await check(await dist({ 'index.html': page({ body }) }))).toContain('javascript: URL');
+    });
+
+    it('a script URL inside a list value fails', async () => {
+      const body = `<img src="/favicon.svg" srcset="/favicon.svg 1x, ${SCRIPT_URL} 2x" alt=""/>`;
+      expect(await check(await dist({ 'index.html': page({ body }) }))).toContain('javascript: URL');
+    });
+
+    it("a named reference the check can't decode fails", async () => {
+      const body = '<a href="/x&unknownname;y">x</a>';
+      expect(await check(await dist({ 'index.html': page({ body }) }))).toContain("can't read");
+    });
+
+    it('an ordinary query string with & passes', async () => {
+      const body = '<a href="/x?a=1&amp;b=2">x</a>';
+      expect(await check(await dist({ 'index.html': page({ body }) }))).toBe('');
+    });
+  });
+
+  describe('scripts and stylesheets', () => {
+    const external = 'https://example.com/x';
+    it.each([
+      [
+        'an external script',
+        { script: `<script type="module" src="${external}.js" integrity="sha384-x"></script>` },
+      ],
+      [
+        'a missing script',
+        { script: '<script type="module" src="/assets/missing.js" integrity="sha384-x"></script>' },
+      ],
+      [
+        'an external stylesheet',
+        { stylesheet: `<link rel="stylesheet" href="${external}.css" integrity="sha384-x"/>` },
+      ],
+      [
+        'a missing stylesheet',
+        { stylesheet: '<link rel="stylesheet" href="/assets/missing.css" integrity="sha384-x"/>' },
+      ],
+    ])('%s fails', async (_name, parts: PageParts) => {
+      expect(await check(await dist({ 'index.html': page(parts) }))).toContain("isn't a file in dist");
+    });
+
+    it('a script loaded twice fails', async () => {
+      const twice = `<script type="module" src="/assets/app-b2.js" integrity="${sri(JS)}"></script>`;
+      expect(await check(await dist({ 'index.html': page({ head: twice }) }))).toContain('twice');
+    });
+
+    it.each(['Stylesheet', 'stylesheet preload'])('rel="%s" still needs integrity', async (rel) => {
+      const stylesheet = `<link rel="${rel}" href="/assets/site-a1.css"/>`;
+      expect(await check(await dist({ 'index.html': page({ stylesheet }) }))).toContain('integrity');
+    });
+  });
+
+  describe('page shape', () => {
+    it('a different start than the exact doctype, html, head, charset and CSP fails', async () => {
+      expect(await check(await dist({ 'index.html': page({ doctype: '<!DOCTYPE html>' }) }))).toContain(
+        'exact start',
+      );
+    });
+
+    it('a second head fails', async () => {
+      const body = '<head><title>again</title></head>';
+      expect(await check(await dist({ 'index.html': page({ body }) }))).toContain('one <head>');
+    });
+
+    it('an xml file is not an allowed type until a sitemap needs it', async () => {
+      expect(await check(await dist({ 'sitemap.xml': '<urlset/>' }))).toContain('not an allowed file type');
     });
   });
 

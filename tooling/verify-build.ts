@@ -9,14 +9,7 @@ import { join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { SITE_CSP } from '../src/controllers/site/csp.ts';
 import { SITE_ORIGIN } from '../src/models/site.ts';
-import {
-  BACKSLASH,
-  SLASHES,
-  decodeHtml,
-  decodedViews,
-  escapeRegex,
-  hasLocalPath,
-} from './privacy-patterns.ts';
+import { BACKSLASH, SLASHES, decodedViews, escapeRegex, hasLocalPath } from './privacy-patterns.ts';
 
 export interface MachineDetails {
   readonly hostname: string;
@@ -39,11 +32,12 @@ export interface VerifyOptions {
   readonly budgets?: Partial<typeof BUDGETS>;
 }
 
+// .xml joins when a sitemap ships
 const ALLOWED_EXTENSIONS = new Set([
-  '.html', '.css', '.js', '.svg', '.txt', '.xml', '.avif', '.webp', '.jpg', '.png', '.mp4', '.webm',
+  '.html', '.css', '.js', '.svg', '.txt', '.avif', '.webp', '.jpg', '.png', '.mp4', '.webm',
   '.vtt', '.woff2', '.ico', '.webmanifest', '.pdf',
 ]); // prettier-ignore
-const TEXT_EXTENSIONS = new Set(['.html', '.css', '.js', '.svg', '.txt', '.xml', '.vtt', '.webmanifest']);
+const TEXT_EXTENSIONS = new Set(['.html', '.css', '.js', '.svg', '.txt', '.vtt', '.webmanifest']);
 // public addresses that may appear in the site (none yet)
 const ALLOWED_EMAILS = new Set<string>();
 
@@ -53,6 +47,39 @@ const views = decodedViews;
 interface Tag {
   readonly name: string;
   readonly attrs: ReadonlyMap<string, string | true>;
+  // attributes holding a character reference this check can't decode
+  readonly unreadable: readonly string[];
+}
+
+// Named references that decode to plain ASCII, the ones that could spell out a scheme. Any other
+// named reference with a semicolon is reported as unreadable rather than guessed at.
+const NAMED_REFERENCES: Readonly<Record<string, string>> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', Tab: '\t', NewLine: '\n',
+  colon: ':', semi: ';', sol: '/', bsol: '\\', lpar: '(', rpar: ')', period: '.', comma: ',',
+  excl: '!', quest: '?', num: '#', dollar: '$', percnt: '%', ast: '*', plus: '+', equals: '=',
+  commat: '@', lsqb: '[', rsqb: ']', lcub: '{', rcub: '}', verbar: '|', Hat: '^', grave: '`',
+  lowbar: '_', hyphen: '-', dash: '-',
+}; // prettier-ignore
+
+// Decodes an attribute value the way a browser does, all at once rather than repeatedly. It
+// handles numeric references with or without the semicolon, named ones with it, and the four
+// legacy names without it.
+function decodeAttribute(raw: string): { readonly value: string; readonly readable: boolean } {
+  let readable = true;
+  const value = raw.replace(
+    /&(?:#[xX]([0-9a-fA-F]+);?|#(\d+);?|([A-Za-z][A-Za-z0-9]*);|(amp|lt|gt|quot)(?![A-Za-z0-9=]))/g,
+    (match, hex?: string, dec?: string, named?: string, legacy?: string) => {
+      if (hex !== undefined || dec !== undefined) {
+        const code = hex === undefined ? Number(dec) : Number.parseInt(hex, 16);
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+      }
+      const name = named ?? legacy ?? '';
+      const decoded = Object.hasOwn(NAMED_REFERENCES, name) ? NAMED_REFERENCES[name] : undefined;
+      if (decoded === undefined) readable = false;
+      return decoded ?? match;
+    },
+  );
+  return { value, readable };
 }
 
 // the only tag shape the build writes: double-quoted attribute values or bare names
@@ -65,7 +92,7 @@ function unparsedTags(html: string): number {
   return [...html.matchAll(/<[a-zA-Z]/g)].filter((match) => !parsed.has(match.index)).length;
 }
 
-const isScriptUrl = (value: string): boolean =>
+const startsWithScriptScheme = (value: string): boolean =>
   // browsers ignore whitespace and control characters inside a scheme
   [...value]
     .filter((ch) => (ch.codePointAt(0) ?? 0) > 0x20)
@@ -73,17 +100,31 @@ const isScriptUrl = (value: string): boolean =>
     .toLowerCase()
     .startsWith('javascript:');
 
+// the whole value, and each part of a list value (srcset, an animation's values, and so on)
+const isScriptUrl = (value: string): boolean =>
+  [value, ...value.split(/[,;]/)].some((part) => startsWithScriptScheme(part.trim()));
+
 function tags(html: string, from = 0, to = html.length): Tag[] {
   const found: Tag[] = [];
   for (const match of html.slice(from, to).matchAll(TAG)) {
     const attrs = new Map<string, string | true>();
+    const unreadable: string[] = [];
     for (const attr of (match[2] ?? '').matchAll(/([^\s=>/]+)(?:="([^"]*)")?/g)) {
-      attrs.set((attr[1] ?? '').toLowerCase(), attr[2] === undefined ? true : decodeHtml(attr[2]));
+      const name = (attr[1] ?? '').toLowerCase();
+      if (attr[2] === undefined) {
+        attrs.set(name, true);
+        continue;
+      }
+      const decoded = decodeAttribute(attr[2]);
+      if (!decoded.readable) unreadable.push(name);
+      attrs.set(name, decoded.value);
     }
-    found.push({ name: (match[1] ?? '').toLowerCase(), attrs });
+    found.push({ name: (match[1] ?? '').toLowerCase(), attrs, unreadable });
   }
   return found;
 }
+
+const relTokens = (tag: Tag): string[] => (attr(tag, 'rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
 
 const attr = (tag: Tag, name: string): string | undefined => {
   const value = tag.attrs.get(name);
@@ -248,6 +289,15 @@ function checkHtml(
   if (Buffer.byteLength(html) > htmlBudget)
     report(file, `over the HTML budget (${String(htmlBudget)} bytes)`);
   if (!html.startsWith('<!doctype html>')) report(file, 'must start with <!doctype html>');
+  if (!html.startsWith(PAGE_START)) {
+    report(file, 'must have the exact start: doctype, html lang, head, charset, then the CSP meta');
+  }
+  for (const element of ['html', 'head', 'body']) {
+    const opened = html.match(new RegExp(`<${element}[\\s>]`, 'g'))?.length ?? 0;
+    const closed = html.split(`</${element}>`).length - 1;
+    if (opened !== 1 || closed !== 1)
+      report(file, `must have exactly one <${element}> (found ${String(opened)})`);
+  }
   if (html.includes('<!--')) report(file, 'has an HTML comment');
   const unparsed = unparsedTags(html);
   if (unparsed > 0) {
@@ -298,6 +348,9 @@ function checkHtml(
       report(file, `has <meta http-equiv="${httpEquiv}">`);
     }
     if (tag.name === 'base') report(file, 'has a <base> element');
+    for (const name of tag.unreadable) {
+      report(file, `<${tag.name}> ${name} holds a character reference this check can't read`);
+    }
     for (const [name, value] of tag.attrs) {
       if (name === 'style') report(file, `<${tag.name}> has a style attribute`);
       if (/^on[a-z]+$/.test(name)) report(file, `<${tag.name}> has an event handler attribute (${name})`);
@@ -316,13 +369,13 @@ function checkHtml(
         loadedScripts.set(target, (loadedScripts.get(target) ?? 0) + 1);
       }
     }
-    if (tag.name === 'link' && attr(tag, 'rel') === 'stylesheet') {
+    if (tag.name === 'link' && relTokens(tag).includes('stylesheet')) {
       stylesheets += 1;
       checkIntegrity(file, tag, attr(tag, 'href') ?? '', bytes, report);
     }
     if (tag.name === 'a') {
       const href = attr(tag, 'href') ?? '';
-      const rel = (attr(tag, 'rel') ?? '').split(/\s+/);
+      const rel = relTokens(tag);
       if (isExternal(href) && !(rel.includes('noopener') && rel.includes('noreferrer'))) {
         report(file, `external link to ${href} needs rel="noopener noreferrer"`);
       }
@@ -332,6 +385,9 @@ function checkHtml(
     report(file, `links ${String(stylesheets)} stylesheets; one or two are allowed`);
   }
 }
+
+// every page starts exactly like this, so nothing can come before the CSP takes effect
+const PAGE_START = `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="${SITE_CSP}"/>`;
 
 // What <head> may hold: anything else (a redirect, a <base>, a prefetch of another site, a
 // tracking tag) has to be added here on purpose.
@@ -351,11 +407,8 @@ function headProblem(tag: Tag): string | null {
       return `<head> holds an unexpected meta name="${name ?? ''}"`;
     }
   }
-  if (tag.name === 'link') {
-    const rel = attr(tag, 'rel') ?? '';
-    if (!rel.split(/\s+/).every((value) => LINK_RELS.has(value.toLowerCase()))) {
-      return `<head> holds a link with an unexpected rel="${rel}"`;
-    }
+  if (tag.name === 'link' && !relTokens(tag).every((value) => LINK_RELS.has(value))) {
+    return `<head> holds a link with an unexpected rel="${attr(tag, 'rel') ?? ''}"`;
   }
   return null;
 }
@@ -386,18 +439,32 @@ function checkIntegrity(
   return target;
 }
 
+// elements an SVG image never needs and that can run code, embed documents or change attributes
+// later, matched by local name in any namespace
+const BANNED_SVG_ELEMENTS = new Set([
+  'script', 'foreignobject', 'iframe', 'embed', 'object', 'handler', 'listener', 'audio', 'video',
+  'set', 'animate', 'animatemotion', 'animatetransform', 'metadata',
+]); // prettier-ignore
+
 function checkSvg(file: string, svg: string, report: (file: string, problem: string) => void): void {
-  if (/<script[\s>]/i.test(svg)) report(file, 'has a <script> element');
-  if (/\son[a-z]+\s*=/i.test(svg)) report(file, 'has an event handler attribute');
-  if (/javascript\s*:/i.test(svg)) report(file, 'has a javascript: URL');
   if (svg.includes('<!--')) report(file, 'has a comment');
-  if (/<metadata[\s>]/i.test(svg)) report(file, 'has metadata');
-  if (/<foreignObject[\s>]/i.test(svg) || /<!(DOCTYPE|ENTITY)/i.test(svg))
-    report(file, 'has a foreign object or DTD');
-  for (const match of svg.matchAll(/\sxmlns:([a-z]+)\s*=/gi)) {
-    if (match[1]?.toLowerCase() !== 'xlink') report(file, `has an editor namespace (${match[1] ?? ''})`);
+  if (/<!(DOCTYPE|ENTITY)/i.test(svg)) report(file, 'has a DTD (DOCTYPE or ENTITY)');
+  if (/@import/i.test(svg)) report(file, 'has an @import');
+  if (/javascript\s*:/i.test(svg)) report(file, 'has a javascript: URL');
+  if (/\son[a-z]+\s*=/i.test(svg)) report(file, 'has an event handler attribute');
+  for (const match of svg.matchAll(/<\s*(?:[A-Za-z_][\w.-]*:)?([A-Za-z_][\w.-]*)/g)) {
+    const local = (match[1] ?? '').toLowerCase();
+    if (BANNED_SVG_ELEMENTS.has(local)) report(file, `has a <${local}> element`);
   }
-  for (const match of svg.matchAll(/\s(?:xlink:)?href\s*=\s*"([^"]*)"|url\(\s*['"]?([^'")]*)/gi)) {
+  for (const match of svg.matchAll(/\sxmlns:([^\s=]+)\s*=/g)) {
+    if (match[1] !== 'xlink') report(file, `has an editor namespace (${match[1] ?? ''})`);
+  }
+  // character references inside markup could hide any of the above
+  if (/<[^>]*&[#A-Za-z]/.test(svg)) report(file, 'has a character reference inside a tag');
+  for (const match of svg.matchAll(/\s(?:[\w-]+:)?href\s*=\s*(["']?)/gi)) {
+    if (match[1] !== '"') report(file, "has an href that isn't double-quoted");
+  }
+  for (const match of svg.matchAll(/\s(?:[\w-]+:)?href\s*=\s*"([^"]*)"|url\(\s*['"]?([^'")]*)/gi)) {
     const value = (match[1] ?? match[2] ?? '').trim();
     if (!value.startsWith('#')) report(file, 'has an external reference');
   }

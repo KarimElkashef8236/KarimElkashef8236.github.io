@@ -48,6 +48,27 @@ export const HOSTILE_SVGS: Readonly<Record<string, string>> = {
   'a comment': svg('', ['<', '!-- made in x --', '>'].join('')),
   metadata: svg('', ['<', 'metadata>x</', 'metadata>'].join('')),
   'an editor namespace': svg(' xmlns:inkscape="https://example.com/ns"', ''),
+  'a script URL link': svg(
+    ' xmlns:xlink="http://www.w3.org/1999/xlink"',
+    ['<', 'a xlink:href="', SCRIPT_URL, '"/>'].join(''),
+  ),
+  'a foreign object': svg('', ['<', 'foreignObject><', 'p>x</', 'p></', 'foreignObject>'].join('')),
+  'a doctype': ['<', '!DOCTYPE svg>', svg('', '')].join(''),
+  'an entity': ['<', '!DOCTYPE svg [<', '!ENTITY x "y">]>', svg('', '')].join(''),
+  'a namespaced script': svg(
+    ' xmlns:s="http://www.w3.org/2000/svg"',
+    ['<', 's:script>go()</', 's:script>'].join(''),
+  ),
+  'a single-quoted encoded href': svg('', ['<', "a href='&#x6a;avascript:go()'/>"].join('')),
+  'an imported stylesheet': svg('', ['<', 'style>@import url(x.css);</', 'style>'].join('')),
+};
+
+// script URLs hidden behind character references or inside list values
+export const HIDDEN_SCRIPT_URLS: Readonly<Record<string, string>> = {
+  'a hex reference': ['&#x6a;', 'avascript', ':go()'].join(''),
+  'a decimal reference without a semicolon': ['&#106', 'avascript', ':go()'].join(''),
+  'a named colon': ['javascript', '&colon;', 'go()'].join(''),
+  'a tab inside the scheme': ['java', '&Tab;', 'script:go()'].join(''),
 };
 
 // commit message trailers: the attribution kind, and an ordinary one
