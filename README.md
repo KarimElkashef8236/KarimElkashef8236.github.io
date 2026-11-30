@@ -15,8 +15,8 @@ from anyone else's site.
 
 ## Running it
 
-You need Node at the exact version in `.node-version` and pnpm 11.29.0. Other versions are refused
-on purpose.
+You need Node at the exact version in `.node-version` and pnpm 11.29.0. Other pnpm versions are
+refused, and the tests fail on any other Node.
 
     pnpm install
     pnpm build
@@ -29,11 +29,12 @@ The site is then at http://127.0.0.1:4173/
 - `pnpm check:fast` runs the type check, lint (layer rules included), formatting, unit tests, the
   build and the checks on the built files. I run it before every commit.
 - `pnpm check` adds HTML validation, the link check, a leak check over the files and the history,
-  end-to-end and accessibility tests in Chromium, Firefox and WebKit, Lighthouse budgets, a secret
-  scan and `pnpm audit`.
+  end-to-end tests in Chromium, Firefox and WebKit, accessibility tests in Chromium, Lighthouse
+  budgets, a secret scan and `pnpm audit`. I run it before I push.
 
 The secret scan runs in a container, so it needs Docker. Without Docker it's skipped locally with a
-notice; CI always runs it. CI runs the same checks on every push, and only `main` deploys.
+notice; CI always runs it. CI runs the same checks on every push to `main` or a milestone branch
+and on every pull request to `main`, and only `main` deploys.
 
 ## Where things are
 

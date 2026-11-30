@@ -83,8 +83,8 @@ On the repo and its history:
   own secret scanning and push protection run as well.
 - `pnpm audit` at level low (ADR-0004).
 
-How they run: `pnpm check:fast` before every commit, `pnpm check` before anything is handed on, and
-CI runs the same checks on every push (ADR-0009).
+How they run: `pnpm check:fast` before every commit, `pnpm check` before I push, and CI runs the
+same checks on every push (ADR-0009).
 
 ## Evidence
 
@@ -99,8 +99,8 @@ CI runs the same checks on every push (ADR-0009).
 
 - Rejected: jsdom and happy-dom (a fake DOM would test the fake, not the CSP and Trusted Types
   behavior of real engines); vnu-jar (needs Java, and its install script can download one);
-  Lighthouse CI (a server and an upload client I don't need, and an upload target that would make
-  reports public); a link checker action (network calls on every run).
+  Lighthouse CI (a server and an upload client I don't need); a link checker action (network calls
+  on every run).
 - Firefox doesn't run on my machine, so CI is the only place it runs, and its result is what
   counts.
 - No visual diffs in M0: the layout spec checks structure, and a person looks at the captures.

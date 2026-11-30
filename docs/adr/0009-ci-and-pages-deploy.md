@@ -53,13 +53,19 @@ How `main` moves:
   updates. A Dependabot pull request is a signal, never merged as is: the same bump lands as my own
   commit with its review, and the bot's pull request is closed.
 
-Going live and rolling back:
+Going live, in this order:
 
-- The first deploy switches the Pages source from the old branch publisher to GitHub Actions, and
-  I check the live site right after the switch and after the first deploy.
-- Before the switch, the old holding page is kept on its own branch so it can be served again.
-  Serving it means adding that branch to the `github-pages` environment's allowed branches and
-  pointing the Pages source at it, then undoing both once `main` is fixed.
+1. The old holding page is kept on its own branch, so it can be served again.
+2. In the repo settings, the Pages source switches from the branch publisher to GitHub Actions. I
+   check the live site right after the switch.
+3. Only then does `main` move: it's fast-forwarded to the reviewed commit and pushed. That push
+   runs CI, and the deploy job publishes the site once every check passes.
+4. I check the live site again after that first deploy.
+
+Rolling back:
+
+- To serve the holding page again, its branch is added to the `github-pages` environment's allowed
+  branches and the Pages source points at it; both are undone once `main` is fixed.
 - Once Actions deploys work, the normal rollback is a revert on `main`, which goes through every
   check and redeploys. Re-running an old deploy isn't a rollback, since its artifact only lives a
   day.

@@ -61,7 +61,7 @@ version.
 - Why: it can block install scripts, hold back versions younger than a week and refuse trust
   downgrades, which is the install hardening above. 11.29.0 is the newest release on the 11 line;
   11.28.13 fixed `pnpm audit` dropping some advisories and a case where the release age and trust
-  checks were skipped ([changelog](https://github.com/pnpm/pnpm/blob/main/pnpm/CHANGELOG.md)).
+  checks were skipped ([release notes](https://github.com/pnpm/pnpm/releases/tag/v11.28.13)).
 - Optional: no.
 - License: MIT.
 - Security: the npm tarball's sha512 matches the registry's integrity value

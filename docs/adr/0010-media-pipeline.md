@@ -19,10 +19,9 @@ Where files live:
   file names that folder.
 - Each project keeps its media next to its content, under `content/projects/<slug>/media/`, so one
   folder holds a whole project.
-- What gets committed is only what the site serves (or the smallest set it can be built from),
-  each file after a privacy pass: cropped, redacted where needed, and stripped of metadata. Every
-  committed binary is checked and approved by its exact hash before it can be staged, and a
-  re-encode counts as a new file that needs a new approval.
+- What gets committed is only what the site serves (or the smallest set it can be built from):
+  cropped, redacted where needed, and stripped of metadata. Every binary goes through my privacy
+  pass before I commit it, and a re-encode is a new file that gets a new pass.
 
 Images:
 
