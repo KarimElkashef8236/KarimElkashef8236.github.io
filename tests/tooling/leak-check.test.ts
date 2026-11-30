@@ -40,6 +40,14 @@ describe('findLeaks', () => {
     expect(kinds(`see ${path} for details`)).toEqual(['path']);
   });
 
+  it('minified code and ordinary links are not mistaken for local paths', () => {
+    expect(kinds('var r={a:/^x$/,b:1};')).toEqual([]);
+    expect(kinds(String.raw`e?t:/\s+/g`)).toEqual([]);
+    expect(kinds('const r={pattern:/foo/i};')).toEqual([]);
+    expect(kinds('"href": "https://example.com/home/guide"')).toEqual([]);
+    expect(kinds('see https://example.org/Users/list for more')).toEqual([]);
+  });
+
   it('regex escapes in source are not mistaken for a network share', () => {
     expect(kinds(String.raw`const TEST_FILE = '\\.test\\.tsx?$';`)).toEqual([]);
   });

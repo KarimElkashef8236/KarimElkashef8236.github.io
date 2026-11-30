@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -42,6 +42,16 @@ describe('distDigest', () => {
     const before = (await distDigest(dir)).digest;
     await rename(join(dir, 'index.html'), join(dir, 'home.html'));
     expect((await distDigest(dir)).digest).not.toBe(before);
+  });
+});
+
+describe('links on disk', () => {
+  it('refuses a dist with a symlink or junction in it', async () => {
+    const dir = await dist();
+    const outside = await mkdtemp(join(tmpdir(), 'outside-'));
+    dirs.push(outside);
+    await symlink(outside, join(dir, 'linked'), 'junction');
+    await expect(distDigest(dir)).rejects.toThrow('linked');
   });
 });
 

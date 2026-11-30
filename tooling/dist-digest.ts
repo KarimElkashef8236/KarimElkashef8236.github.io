@@ -13,6 +13,11 @@ export async function distDigest(
   dir: string,
 ): Promise<{ readonly lines: string[]; readonly digest: string }> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  // a link would be followed by the Pages upload but not hashed here, so it's refused
+  const irregular = entries.filter((entry) => !entry.isFile() && !entry.isDirectory());
+  if (irregular.length > 0) {
+    throw new Error(`dist holds links or special files: ${irregular.map((e) => e.name).join(', ')}`);
+  }
   const files = entries
     .filter((entry) => entry.isFile())
     .map((entry) => relative(dir, join(entry.parentPath, entry.name)).split(sep).join('/'))

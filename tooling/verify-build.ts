@@ -11,11 +11,11 @@ import { SITE_CSP } from '../src/controllers/site/csp.ts';
 import { SITE_ORIGIN } from '../src/models/site.ts';
 import {
   BACKSLASH,
-  LOCAL_PATH_PATTERNS,
   SLASHES,
   decodeHtml,
   decodedViews,
   escapeRegex,
+  hasLocalPath,
 } from './privacy-patterns.ts';
 
 export interface MachineDetails {
@@ -55,11 +55,27 @@ interface Tag {
   readonly attrs: ReadonlyMap<string, string | true>;
 }
 
+// the only tag shape the build writes: double-quoted attribute values or bare names
+const TAG = /<([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s=>/]+(?:="[^"]*")?)*)\s*\/?>/g;
+
+// tags written any other way (unquoted or single-quoted values, attributes after a slash) can't
+// be read reliably, so they count as problems instead of being skipped
+function unparsedTags(html: string): number {
+  const parsed = new Set([...html.matchAll(TAG)].map((match) => match.index));
+  return [...html.matchAll(/<[a-zA-Z]/g)].filter((match) => !parsed.has(match.index)).length;
+}
+
+const isScriptUrl = (value: string): boolean =>
+  // browsers ignore whitespace and control characters inside a scheme
+  [...value]
+    .filter((ch) => (ch.codePointAt(0) ?? 0) > 0x20)
+    .join('')
+    .toLowerCase()
+    .startsWith('javascript:');
+
 function tags(html: string, from = 0, to = html.length): Tag[] {
   const found: Tag[] = [];
-  for (const match of html
-    .slice(from, to)
-    .matchAll(/<([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s=>/]+(?:="[^"]*")?)*)\s*\/?>/g)) {
+  for (const match of html.slice(from, to).matchAll(TAG)) {
     const attrs = new Map<string, string | true>();
     for (const attr of (match[2] ?? '').matchAll(/([^\s=>/]+)(?:="([^"]*)")?/g)) {
       attrs.set((attr[1] ?? '').toLowerCase(), attr[2] === undefined ? true : decodeHtml(attr[2]));
@@ -76,12 +92,22 @@ const attr = (tag: Tag, name: string): string | undefined => {
 
 const sha384 = (bytes: Uint8Array): string => `sha384-${createHash('sha384').update(bytes).digest('base64')}`;
 
-async function listFiles(dir: string): Promise<string[]> {
+// regular files, plus anything that is neither a file nor a folder (symlinks, junctions), which
+// the checks can't see into but the Pages upload would follow
+async function listFiles(dir: string): Promise<{ files: string[]; irregular: string[] }> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
-  return entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(dir, join(entry.parentPath, entry.name)).split(sep).join('/'))
-    .sort();
+  const path = (entry: (typeof entries)[number]): string =>
+    relative(dir, join(entry.parentPath, entry.name)).split(sep).join('/');
+  return {
+    files: entries
+      .filter((entry) => entry.isFile())
+      .map(path)
+      .sort(),
+    irregular: entries
+      .filter((entry) => !entry.isFile() && !entry.isDirectory())
+      .map(path)
+      .sort(),
+  };
 }
 
 const extension = (path: string): string => {
@@ -135,7 +161,8 @@ export async function verifyBuild(distDir: string, options: VerifyOptions = {}):
     problems.push(`${file}: ${problem}`);
   };
 
-  const files = await listFiles(distDir);
+  const { files, irregular } = await listFiles(distDir);
+  for (const entry of irregular) report(entry, 'not a regular file or folder');
   const bytes = new Map<string, Buffer>();
   for (const file of files) bytes.set(file, await readFile(join(distDir, ...file.split('/'))));
 
@@ -157,12 +184,9 @@ export async function verifyBuild(distDir: string, options: VerifyOptions = {}):
     if (!TEXT_EXTENSIONS.has(ext)) continue;
 
     const text = data.toString('utf8');
+    if (hasLocalPath(text)) report(file, 'contains a local path');
     const seen = new Set<string>();
     for (const view of views(text)) {
-      if (!seen.has('path') && LOCAL_PATH_PATTERNS.some((pattern) => pattern.test(view))) {
-        seen.add('path');
-        report(file, 'contains a local path');
-      }
       for (const { kind, pattern } of machine) {
         if (!seen.has(kind) && pattern.test(view)) {
           seen.add(kind);
@@ -209,7 +233,8 @@ export async function verifyBuild(distDir: string, options: VerifyOptions = {}):
   if (distTotal > budgets.distBytes) {
     problems.push(`dist: over the total budget (${String(distTotal)} of ${String(budgets.distBytes)} bytes)`);
   }
-  return problems;
+  // the raw backstops can repeat what the tag checks already said
+  return [...new Set(problems)];
 }
 
 function checkHtml(
@@ -224,7 +249,16 @@ function checkHtml(
     report(file, `over the HTML budget (${String(htmlBudget)} bytes)`);
   if (!html.startsWith('<!doctype html>')) report(file, 'must start with <!doctype html>');
   if (html.includes('<!--')) report(file, 'has an HTML comment');
-  if (views(html).some((view) => /javascript\s*:/i.test(view))) report(file, 'has a javascript: URL');
+  const unparsed = unparsedTags(html);
+  if (unparsed > 0) {
+    report(
+      file,
+      `has ${String(unparsed)} tag(s) not written with double-quoted attributes, so they can't be checked`,
+    );
+  }
+  // raw backstops for what the tag parser reads, in case a tag slips past it some other way
+  if (/<[^>]*[\s/"']on[a-z]+\s*=/i.test(html)) report(file, 'has an event handler attribute');
+  if (/<script\b(?![^>]*\ssrc\s*=)[^>]*>/i.test(html)) report(file, 'has an inline <script>');
 
   const headStart = html.indexOf('<head>');
   const headEnd = html.indexOf('</head>');
@@ -248,15 +282,26 @@ function checkHtml(
   if (head.some((t) => t.name === 'meta' && attr(t, 'name')?.toLowerCase() === 'generator')) {
     report(file, 'has a generator meta tag');
   }
+  for (const tag of head) {
+    const problem = headProblem(tag);
+    if (problem) report(file, problem);
+  }
   if (/<style[\s>]/i.test(html)) report(file, 'has a <style> element');
 
   const all = tags(html);
   let stylesheets = 0;
   const scriptsHere = new Set<string>();
   for (const tag of all) {
-    for (const name of tag.attrs.keys()) {
+    // a refresh redirect or a <base> would change where the page sends people, wherever it sits
+    const httpEquiv = attr(tag, 'http-equiv');
+    if (tag.name === 'meta' && httpEquiv !== undefined && httpEquiv !== 'Content-Security-Policy') {
+      report(file, `has <meta http-equiv="${httpEquiv}">`);
+    }
+    if (tag.name === 'base') report(file, 'has a <base> element');
+    for (const [name, value] of tag.attrs) {
       if (name === 'style') report(file, `<${tag.name}> has a style attribute`);
       if (/^on[a-z]+$/.test(name)) report(file, `<${tag.name}> has an event handler attribute (${name})`);
+      if (typeof value === 'string' && isScriptUrl(value)) report(file, 'has a javascript: URL');
     }
     if (tag.name === 'script') {
       const src = attr(tag, 'src');
@@ -286,6 +331,33 @@ function checkHtml(
   if (stylesheets < 1 || stylesheets > 2) {
     report(file, `links ${String(stylesheets)} stylesheets; one or two are allowed`);
   }
+}
+
+// What <head> may hold: anything else (a redirect, a <base>, a prefetch of another site, a
+// tracking tag) has to be added here on purpose.
+const HEAD_ELEMENTS = new Set(['meta', 'title', 'link', 'script']);
+const META_NAMES = new Set(['referrer', 'viewport', 'description', 'robots', 'theme-color', 'color-scheme']);
+const LINK_RELS = new Set(['canonical', 'icon', 'stylesheet', 'manifest', 'preload', 'apple-touch-icon']);
+
+function headProblem(tag: Tag): string | null {
+  if (!HEAD_ELEMENTS.has(tag.name)) return `<head> holds an unexpected <${tag.name}> element`;
+  if (tag.name === 'meta') {
+    const name = attr(tag, 'name');
+    const known =
+      attr(tag, 'charset') !== undefined ||
+      attr(tag, 'http-equiv') === 'Content-Security-Policy' ||
+      (name !== undefined && META_NAMES.has(name.toLowerCase()));
+    if (!known && attr(tag, 'http-equiv') === undefined) {
+      return `<head> holds an unexpected meta name="${name ?? ''}"`;
+    }
+  }
+  if (tag.name === 'link') {
+    const rel = attr(tag, 'rel') ?? '';
+    if (!rel.split(/\s+/).every((value) => LINK_RELS.has(value.toLowerCase()))) {
+      return `<head> holds a link with an unexpected rel="${rel}"`;
+    }
+  }
+  return null;
 }
 
 // returns the dist path the tag points at when its integrity matches

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -186,6 +186,23 @@ describe('verifyBuild', () => {
         ),
       ).toBe('');
     });
+
+    // tags written in ways the attribute parser doesn't read must fail, not slip through
+    it.each([
+      ['an unquoted event attribute', '<img src=x onerror=go()>'],
+      ['a single-quoted external link', "<a href='https://example.com/'>x</a>"],
+      ['an unquoted external link', '<a href=https://example.com/>x</a>'],
+      ['an event attribute after a slash', '<img src="/favicon.svg" alt=""/onerror="go()"/>'],
+    ])('%s fails', async (_name, body) => {
+      expect(await check(await dist({ 'index.html': page({ body }) }))).not.toBe('');
+    });
+
+    it('prose and ordinary links that only look suspicious pass', async () => {
+      const body =
+        '<p>Languages: TypeScript, JavaScript: daily since 2022.</p>' +
+        '<p><a href="https://example.com/home/guide" rel="noopener noreferrer">guide</a></p>';
+      expect(await check(await dist({ 'index.html': page({ body }) }))).toBe('');
+    });
   });
 
   describe('privacy', () => {
@@ -285,6 +302,42 @@ describe('verifyBuild', () => {
     it('a dist over the total budget fails', async () => {
       const found = await verifyBuild(await dist(), { machine, budgets: { distBytes: 100 } });
       expect(found.join('\n')).toContain('total budget');
+    });
+
+    it('stylesheets over the gzip budget fail', async () => {
+      const found = await verifyBuild(await dist(), { machine, budgets: { cssGzipBytes: 10 } });
+      expect(found.join('\n')).toContain('CSS budget');
+    });
+  });
+
+  describe('head', () => {
+    it.each([
+      [
+        'a refresh redirect',
+        '<meta http-equiv="refresh" content="0;url=https://example.com/"/>',
+        'http-equiv',
+      ],
+      ['a base element', '<base href="https://example.com/"/>', '<base>'],
+      ['a prefetch link', '<link rel="prefetch" href="https://example.com/x"/>', 'rel="prefetch"'],
+      ['an unknown meta name', '<meta name="tracker" content="x"/>', 'meta name="tracker"'],
+      ['an unexpected element', '<noscript><p>x</p></noscript>', '<noscript>'],
+    ])('%s fails', async (_name, head, problem) => {
+      expect(await check(await dist({ 'index.html': page({ head }) }))).toContain(problem);
+    });
+
+    it('a refresh redirect in the body fails too', async () => {
+      const body = '<meta http-equiv="refresh" content="0;url=https://example.com/"/>';
+      expect(await check(await dist({ 'index.html': page({ body }) }))).toContain('http-equiv');
+    });
+  });
+
+  describe('links on disk', () => {
+    it('a symlink or junction in dist fails, since the upload would follow it', async () => {
+      const dir = await dist();
+      const outside = await mkdtemp(join(tmpdir(), 'outside-'));
+      dirs.push(outside);
+      await symlink(outside, join(dir, 'linked'), 'junction');
+      expect(await check(dir)).toContain('linked: not a regular file or folder');
     });
   });
 });

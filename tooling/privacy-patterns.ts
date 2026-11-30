@@ -6,8 +6,10 @@ export const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[
 export const SLASHES = `[/${escapeRegex(BACKSLASH)}]`;
 
 export const LOCAL_PATH_PATTERNS: readonly RegExp[] = [
-  // a drive letter and a slash, unless a letter comes right before it (as in a URL scheme)
-  new RegExp(`(?<![A-Za-z0-9+.-])[A-Za-z]:${SLASHES}`),
+  // a drive letter, a slash and a folder name, standing where a path starts: at the start, or
+  // after a space, a quote, a bracket or an equals sign (so neither a URL scheme nor minified
+  // code such as {a:/^x$/} or t?u:/\s+/ fits)
+  new RegExp(`(?<![^\\s"'\`(=>\\[])[A-Za-z]:${SLASHES}(?=[A-Za-z0-9_$.%~ -])`),
   // a network share: two backslashes, a host that starts with a letter, a backslash, a share name
   // (regex escapes in source, such as a backslash pair before a dot, don't fit that shape)
   new RegExp(
@@ -50,5 +52,12 @@ export const decodedViews = (text: string): string[] => [
   decodeEscapes(text),
 ];
 
+// web addresses are left out first: a page on someone's server whose path happens to start with
+// a home folder name is not a home folder on this machine
+const withoutWebAddresses = (text: string): string => text.replace(/\bhttps?:\/\/[^\s"'<>()`]+/gi, ' ');
+
 export const hasLocalPath = (text: string): boolean =>
-  decodedViews(text).some((view) => LOCAL_PATH_PATTERNS.some((pattern) => pattern.test(view)));
+  decodedViews(text).some((view) => {
+    const plain = withoutWebAddresses(view);
+    return LOCAL_PATH_PATTERNS.some((pattern) => pattern.test(plain));
+  });
