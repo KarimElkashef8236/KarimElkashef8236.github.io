@@ -27,7 +27,8 @@ function parse(text: string): YamlNode[] {
     const item = content.startsWith('- ');
     if (item) content = content.slice(2);
     const match = /^([^:\s][^:]*?):(?:\s+(.*))?$/.exec(stripComment(content));
-    const key = match ? (match[1] ?? '') : '';
+    // 'on' and "on" are the same key as on
+    const key = match ? (match[1] ?? '').replace(/^(['"])(.*)\1$/, '$2') : '';
     let value = match ? (match[2] ?? '').trim() : content;
     // block scalars (run: |) swallow every deeper line as text
     if (/^[|>][-+]?$/.test(value)) {
@@ -82,6 +83,8 @@ export function checkWorkflow(text: string, file: string): string[] {
 
   // triggers
   const on = top.find((n) => n.key === 'on');
+  if (!on) at(undefined, 'the workflow has no triggers (on)');
+  if (!top.some((n) => n.key === 'jobs')) at(undefined, 'the workflow has no jobs');
   for (const banned of ['pull_request_target', 'workflow_run', 'issue_comment']) {
     if (on?.children.some((c) => c.key === banned) || new RegExp(`\\b${banned}\\b`).test(on?.value ?? '')) {
       at(on, `the ${banned} trigger isn't allowed`);
@@ -107,9 +110,11 @@ export function checkWorkflow(text: string, file: string): string[] {
       at(node, 'actions must be pinned to a full commit SHA with a # vX.Y.Z comment');
     }
   }
+  // every image, whether a job container, a service or written inline
+  for (const node of all.filter((n) => n.key === 'image' || (n.key === 'container' && n.value !== ''))) {
+    if (!/@sha256:[0-9a-f]{64}$/.test(node.value)) at(node, 'container images must be pinned by digest');
+  }
   for (const node of all.filter((n) => n.key === 'container')) {
-    const image = child(node, 'image')?.value ?? node.value;
-    if (!/@sha256:[0-9a-f]{64}$/.test(image)) at(node, 'container images must be pinned by digest');
     const options = child(node, 'options')?.value ?? '';
     if (/--privileged/.test(options)) at(node, 'containers may not run privileged');
     if (!/(^|\s)--user 1001(\s|$)/.test(options)) at(node, 'containers run with --user 1001, not as root');

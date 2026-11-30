@@ -135,6 +135,29 @@ describe('workflow policy', () => {
     expect(checkWorkflow(CLEAN, 'ci.yml')).toEqual([]);
   });
 
+  it('quoted keys are read like plain ones', () => {
+    const quoted = CLEAN.replace(
+      '  workflow_dispatch:',
+      `  workflow_dispatch:\n  "pull_request_target":`,
+    ).replace('permissions: {}', "'permissions': write-all");
+    const found = problems(quoted);
+    expect(found).toContain('pull_request_target');
+    expect(found).toContain('top-level permissions');
+  });
+
+  it('a workflow without triggers or jobs fails', () => {
+    expect(problems(CLEAN.replace(/^on:\n(?: {2}.*\n)+/m, ''))).toContain('no triggers');
+    expect(problems(CLEAN.slice(0, CLEAN.indexOf('jobs:')))).toContain('no jobs');
+  });
+
+  it('a service container without a digest fails like a job container', () => {
+    const withService = CLEAN.replace(
+      '    outputs:',
+      '    services:\n      cache:\n        image: redis:7\n    outputs:',
+    );
+    expect(problems(withService)).toContain('digest');
+  });
+
   it.each([
     [
       'an action pinned to a tag',
