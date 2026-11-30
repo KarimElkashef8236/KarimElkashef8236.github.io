@@ -177,6 +177,39 @@ version.
   here.
 - Alternatives: the Nu HTML Checker (vnu-jar, needs Java, and its install can download a JRE).
 
+## @playwright/test 1.64.1 (dev)
+
+- What: the end-to-end test runner and browser automation.
+- Why: the built site is checked in real Chromium, Firefox and WebKit under the real CSP: content,
+  404 status, keyboard focus, zoom and reflow, no CSP violations or console errors, Trusted Types,
+  and a layout check at every review width with captures for a human look.
+- Optional: no, it's one of the gates.
+- License: Apache-2.0.
+- Security: no install scripts. `pnpm audit` clean, no GitHub advisories for 1.64.1. The browsers
+  aren't npm packages: `playwright install` downloads them from Playwright's own CDN into the user
+  cache, outside the repo. CI runs the tests inside the official Playwright image pinned by digest,
+  which already holds the matching browsers. The lockfile holds exactly one playwright-core
+  (1.64.1).
+- Size: 3 packages (@playwright/test, playwright, playwright-core), about 14 MB unpacked, nearly
+  all of it playwright-core.
+- Alternatives: WebdriverIO or Cypress (heavier, and Cypress has no WebKit); a DOM emulator such as
+  jsdom (no real layout, CSP or Trusted Types).
+
+## @axe-core/playwright 4.13.0 (dev)
+
+- What: runs the axe accessibility engine inside a Playwright page.
+- Why: every page is audited against WCAG 2.0 to 2.2 A and AA plus best practices, in light and dark,
+  with zero violations allowed.
+- Optional: no, accessibility is a gate.
+- License: MPL-2.0 (axe-core is MPL-2.0 as well). Used only as a test tool, unmodified, so the
+  file-level copyleft never touches the site's code.
+- Security: no install scripts. `pnpm audit` clean, no GitHub advisories for 4.13.0. Its
+  playwright-core peer resolves to the same 1.64.1. axe runs fine under the site's Trusted Types
+  policy.
+- Size: 2 packages (itself and axe-core 4.13.0), about 3.2 MB unpacked, mostly axe-core.
+- Alternatives: Lighthouse's accessibility category (a subset of the same axe rules); pa11y
+  (brings Puppeteer and its own Chromium).
+
 ## prettier 3.9.10 (dev)
 
 - What: the code formatter.
