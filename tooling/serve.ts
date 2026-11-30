@@ -5,7 +5,7 @@
 import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
-import { join } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 
 export type Resolution =
   | { readonly status: 200; readonly file: string }
@@ -57,8 +57,9 @@ export function resolveRequest(_distDir: string, urlPath: string, fs: FileChecks
     } catch {
       return notFound;
     }
-    // anything that could walk out of dist or confuse the file system is simply not found
-    if (decoded === '.' || decoded === '..' || /[\\\0:]/.test(decoded)) return notFound;
+    // anything that could walk out of dist or confuse the file system is simply not found,
+    // including a slash that only appears once decoded (..%2f)
+    if (decoded === '.' || decoded === '..' || /[/\\\0:]/.test(decoded)) return notFound;
     segments.push(decoded);
   }
 
@@ -73,18 +74,40 @@ export function resolveRequest(_distDir: string, urlPath: string, fs: FileChecks
   return notFound;
 }
 
+// the file on disk for a dist path, or null if it would land anywhere outside dist
+function inside(distDir: string, path: string): string | null {
+  const root = resolve(distDir);
+  const full = resolve(root, ...path.split('/'));
+  const back = relative(root, full);
+  return back === '' || back.startsWith('..') || isAbsolute(back) ? null : full;
+}
+
 const diskChecks = (distDir: string): FileChecks => {
-  const stat = (path: string) => statSync(join(distDir, ...path.split('/')), { throwIfNoEntry: false });
+  const stat = (path: string) => {
+    const full = inside(distDir, path);
+    return full === null ? undefined : statSync(full, { throwIfNoEntry: false });
+  };
   return {
-    isFile: (path) => path !== '' && stat(path)?.isFile() === true,
-    isDir: (path) => path !== '' && stat(path)?.isDirectory() === true,
+    isFile: (path) => stat(path)?.isFile() === true,
+    isDir: (path) => stat(path)?.isDirectory() === true,
   };
 };
+
+// Answers only requests addressed to this machine, so a page that rebinds its own host name to
+// 127.0.0.1 can't read the site through it.
+const localHost = (host: string | undefined, port: number): boolean =>
+  host === `127.0.0.1:${String(port)}` || host === `localhost:${String(port)}`;
 
 export function startServer(distDir: string, port: number): Promise<Server> {
   const checks = diskChecks(distDir);
   const server = createServer((request, response) => {
     void (async () => {
+      const address = server.address();
+      const boundPort = typeof address === 'object' && address ? address.port : port;
+      if (!localHost(request.headers.host, boundPort)) {
+        response.writeHead(421).end();
+        return;
+      }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         response.writeHead(405, { allow: 'GET, HEAD' }).end();
         return;
@@ -94,10 +117,8 @@ export function startServer(distDir: string, port: number): Promise<Server> {
         response.writeHead(301, { location: result.location }).end();
         return;
       }
-      const body =
-        result.file === null
-          ? Buffer.from('Not found')
-          : await readFile(join(distDir, ...result.file.split('/')));
+      const full = result.file === null ? null : inside(distDir, result.file);
+      const body = full === null ? Buffer.from('Not found') : await readFile(full);
       response.writeHead(result.status, {
         'content-type': result.file === null ? 'text/plain; charset=utf-8' : contentType(result.file),
         'content-length': body.length,

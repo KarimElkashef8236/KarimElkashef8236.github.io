@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import type { Server } from 'node:http';
+import { request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -52,6 +52,11 @@ describe('resolveRequest', () => {
       '/dir/%2e%2e/%2e%2e/x',
       '/%E0%A4%A',
       '//evil.example/',
+      '/..%2fx',
+      '/%2e%2e%2fx',
+      '/a/..%2f..%2fx',
+      '/dir%2f..%2f..%2fx',
+      '/..%2F..%2Fx',
     ]) {
       expect(resolve(url), url).toEqual({ status: 404, file: '404.html' });
     }
@@ -94,11 +99,14 @@ describe('startServer', () => {
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'serve-'));
-    await mkdir(join(root, 'dir'));
-    await writeFile(join(root, 'index.html'), '<p>home</p>');
-    await writeFile(join(root, '404.html'), '<p>not found</p>');
-    await writeFile(join(root, 'dir', 'index.html'), '<p>dir</p>');
-    server = await startServer(root, 0);
+    const dist = join(root, 'dist');
+    await mkdir(join(dist, 'dir'), { recursive: true });
+    await writeFile(join(dist, 'index.html'), '<p>home</p>');
+    await writeFile(join(dist, '404.html'), '<p>not found</p>');
+    await writeFile(join(dist, 'dir', 'index.html'), '<p>dir</p>');
+    // a file right next to dist that must never be served
+    await writeFile(join(root, 'secret.txt'), 'outside dist');
+    server = await startServer(dist, 0);
     const address = server.address() as AddressInfo;
     expect(address.address).toBe('127.0.0.1');
     base = `http://127.0.0.1:${String(address.port)}`;
@@ -139,5 +147,30 @@ describe('startServer', () => {
     const response = await fetch(`${base}/`, { method: 'POST', body: 'x' });
     expect(response.status).toBe(405);
     expect(response.headers.get('allow')).toBe('GET, HEAD');
+  });
+
+  it('never serves a file outside dist, however the path is encoded', async () => {
+    for (const path of ['/..%2fsecret.txt', '/%2e%2e%2fsecret.txt', '/dir/..%2f..%2fsecret.txt']) {
+      const response = await fetch(`${base}${path}`);
+      expect(response.status, path).toBe(404);
+      expect(await response.text(), path).not.toContain('outside dist');
+    }
+  });
+
+  it('only answers requests addressed to this machine', async () => {
+    const port = (server.address() as AddressInfo).port;
+    const status = (host: string): Promise<number> =>
+      new Promise((resolve, reject) => {
+        request({ host: '127.0.0.1', port, path: '/', headers: { host } }, (response) => {
+          response.resume();
+          resolve(response.statusCode ?? 0);
+        })
+          .on('error', reject)
+          .end();
+      });
+    expect(await status(`127.0.0.1:${String(port)}`)).toBe(200);
+    expect(await status(`localhost:${String(port)}`)).toBe(200);
+    // what a DNS rebinding page would send
+    expect(await status('evil.example')).toBe(421);
   });
 });
