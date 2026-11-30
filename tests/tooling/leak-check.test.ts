@@ -65,6 +65,11 @@ describe('findLeaks', () => {
     expect(kinds(`a${char(0xe0041)}b`)).toEqual(['hidden']);
   });
 
+  it('flags C1 control characters, as the content model does', () => {
+    for (const codePoint of [0x80, 0x85, 0x9f]) expect(kinds(`a${char(codePoint)}b`)).toEqual(['hidden']);
+    expect(kinds('a\tb\r')).toEqual([]);
+  });
+
   it.each(Object.entries(LOCAL_PATHS))('flags a %s', (_kind, path) => {
     expect(kinds(`see ${path} for details`)).toEqual(['path']);
   });
@@ -163,6 +168,31 @@ describe('commit messages', () => {
     expect(await commitMessageLeaks('fix: a thing\n\nNote: this part.\n\nMore words.\n', 'abc123')).toEqual(
       [],
     );
+  });
+
+  it('a plain one-word key and colon closing the message is prose, not a trailer', async () => {
+    const message = 'fix: a thing\n\nSome words.\nNote: this part matters.\nWhy: because.\n';
+    expect(await commitMessageLeaks(message, 'abc123')).toEqual([]);
+  });
+
+  const leakKinds = async (message: string): Promise<string[]> =>
+    (await commitMessageLeaks(message, 'abc123')).map((l) => l.kind);
+  const [, ATTRIBUTION_VALUE = ''] = ATTRIBUTION_TRAILER.split(': ');
+
+  it('a hyphenated key closing the message is trailer-like, with or without a space before the colon', async () => {
+    expect(await leakKinds('feat: x\n\nSome words.\nSeen-by: someone\n')).toEqual(['trailer-like']);
+    expect(await leakKinds('feat: x\n\nSome words.\nSeen-by : someone\n')).toEqual(['trailer-like']);
+  });
+
+  it('any key with a bracketed email address closing the message is trailer-like', async () => {
+    expect(await leakKinds(`feat: x\n\nSome words.\nThanks: ${ATTRIBUTION_VALUE}\n`)).toEqual([
+      'trailer-like',
+    ]);
+  });
+
+  it('a subject followed straight by a trailer line counts as having a body', async () => {
+    expect(await leakKinds(`feat: x\n${ATTRIBUTION_TRAILER}\n`)).toEqual(['trailer-like']);
+    expect(await leakKinds('feat: x\nNote: plain words.\n')).toEqual([]);
   });
 
   it('flags a generated-with line', async () => {

@@ -37,7 +37,12 @@ export interface CommitIdentity {
 const codePoints = (...kinds: string[]): Set<number> =>
   new Set(BANNED_CHARACTERS.filter((b) => kinds.includes(b.kind)).flatMap((b) => b.codePoints));
 const DASHES = codePoints('dash');
-const HIDDEN = codePoints('hidden', 'bidi');
+// the model's hidden and bidi characters, plus its C1 controls (C0 controls such as tab and
+// carriage return are ordinary in files)
+const HIDDEN = new Set([
+  ...codePoints('hidden', 'bidi'),
+  ...[...codePoints('control')].filter((codePoint) => codePoint >= 0x80),
+]);
 
 const hasAny = (line: string, set: ReadonlySet<number>): boolean =>
   [...line].some((ch) => set.has(ch.codePointAt(0) ?? 0));
@@ -86,14 +91,20 @@ export function run(command: string, args: readonly string[], input?: string): P
 
 // at a line start, maybe behind an emoji, a bullet or other non-letters
 const GENERATED = new RegExp(`^[^\\p{L}\\n]*${['Generated', 'with'].join('\\s+')}\\b`, 'imu');
-const TRAILER_LIKE = /^[A-Za-z0-9-]+:\s\S/;
+// The shapes trailers come in: a hyphenated key ("Some-Key: value"), or any key whose value holds
+// a bracketed email address. A plain one-word key ("Note: ...") is ordinary prose.
+const TRAILER_LIKE = [
+  /^\s*[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+\s*:\s*\S/,
+  /^\s*[A-Za-z0-9-]+\s*:.*<[^<>\s]+@[^<>\s]+>/,
+];
 
-// any "Key: value" line in the last paragraph, when there's a body at all (the subject is the
-// first paragraph). git only calls a block trailers when most of it looks like them.
+// a trailer-shaped line in the last paragraph, leaving out the subject line. git only calls a
+// block trailers when most of it looks like them, and never looks inside the first paragraph.
 function hasTrailerLikeLine(message: string): boolean {
   const paragraphs = message.trim().split(/\n[ \t]*\n/);
-  if (paragraphs.length < 2) return false;
-  return (paragraphs.at(-1) ?? '').split('\n').some((line) => TRAILER_LIKE.test(line));
+  const last = (paragraphs.at(-1) ?? '').split('\n');
+  const lines = paragraphs.length === 1 ? last.slice(1) : last;
+  return lines.some((line) => TRAILER_LIKE.some((shape) => shape.test(line)));
 }
 
 export async function commitMessageLeaks(message: string, hash: string): Promise<Leak[]> {
