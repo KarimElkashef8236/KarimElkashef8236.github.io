@@ -7,11 +7,11 @@
     "node": ">=26.13.1 <27"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.node.json",
-    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -p tsconfig.pure.json && tsc -p tsconfig.node.json",
+    "lint": "eslint . --max-warnings 0 && depcruise src --config .dependency-cruiser.cjs",
     "test": "vitest run",
-    "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
-    "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
+    "format": "node tooling/format.ts --write",
+    "format:check": "node tooling/format.ts",
     "check:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "check": "pnpm check:fast"
   },
@@ -20,11 +20,15 @@
     "@types/node": "26.6.5",
     "dependency-cruiser": "18.7.0",
     "eslint": "10.15.0",
+    "fast-check": "4.10.2",
     "globals": "17.13.0",
     "prettier": "3.9.10",
     "typescript": "6.0.3",
     "typescript-eslint": "8.73.0",
     "vite": "8.3.8",
     "vitest": "5.0.5"
+  },
+  "dependencies": {
+    "valibot": "1.5.0"
   }
 }

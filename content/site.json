@@ -1,0 +1,18 @@
+{
+  "name": "Karim Elkashef",
+  "origin": "https://karimelkashef8236.github.io",
+  "lang": "en",
+  "description": "Karim Elkashef's portfolio. Projects, demos and resume coming soon.",
+  "intro": [
+    ["I'm putting this site together right now. Projects, demos and my resume land here soon."],
+    [
+      "Meanwhile, my code lives on ",
+      { "text": "GitHub", "href": "https://github.com/KarimElkashef8236" },
+      "."
+    ]
+  ],
+  "notFound": {
+    "title": "Page not found",
+    "body": [["There's nothing at this address. ", { "text": "Back to the home page", "href": "/" }, "."]]
+  }
+}

@@ -35,8 +35,11 @@ The content model:
 - A link has `text`, `href` and an optional `download` file name. The build adds
   `target: internal | external | mailto`. The name `kind` is kept free for an authored link kind
   later.
-- An href is an absolute https URL without credentials, a single-address `mailto:`, or a site path
-  starting with one slash. Everything else fails, including `javascript:` in any spelling.
+- An href is printable ASCII and one of: an https URL with a plain host name, an optional port and
+  no user name or password; a single-address `mailto:`; or a site path starting with one slash.
+  Everything else fails, including `javascript:` in any spelling. The https form is checked with a
+  strict pattern rather than a URL parser, since the pure layers have no `URL` global and a lenient
+  parser accepts more than a portfolio link needs.
 - `parseContent(files, buildDate)` takes every content file as a map of path to parsed value, runs
   the parser registered for each path, then a cross-reference pass. Every error names the file and
   the dotted key path.

@@ -1,4 +1,5 @@
 // @ts-check
+import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import js from '@eslint/js';
 import globals from 'globals';
@@ -95,9 +96,25 @@ const restrictImports = (outOfLayer) => [
   },
 ];
 
+// paths git is told to skip on this machine (its info/exclude file) aren't linted either
+function localExcludes() {
+  let text;
+  try {
+    text = readFileSync(new URL('.git/info/exclude', import.meta.url), 'utf8');
+  } catch {
+    return [];
+  }
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#') && !line.startsWith('!'))
+    .map((pattern) => (pattern.startsWith('/') ? pattern.slice(1) : `**/${pattern}`));
+}
+
 export default [
   {
     ignores: [
+      ...localExcludes(),
       'node_modules/',
       'dist/',
       'dist.next/',
@@ -124,7 +141,7 @@ export default [
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
       parserOptions: {
-        project: ['./tsconfig.node.json', `./${PROBES}/tsconfig.json`],
+        project: ['./tsconfig.pure.json', './tsconfig.node.json', `./${PROBES}/tsconfig.json`],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -133,6 +150,8 @@ export default [
         'error',
         { prefer: 'type-imports', fixStyle: 'separate-type-imports' },
       ],
+      // dropping a key with a rest pattern is a normal way to build a test fixture
+      '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
     },
   },
   {

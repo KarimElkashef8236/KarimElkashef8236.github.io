@@ -69,6 +69,22 @@ version.
 - Alternatives: pnpm 12 (a new major, its own reviewed change later); npm (no build-script
   allowlist or trust-downgrade check).
 
+## valibot 1.5.0 (runtime)
+
+- What: schema validation for the content files.
+- Why: every file in `content/` is checked against a strict schema before anything renders, and
+  each problem comes back with its dotted key path, which the build prints next to the file name.
+- Optional: no.
+- License: MIT.
+- Security: no install scripts and no dependencies (TypeScript is an optional peer for its types).
+  `pnpm audit` clean, no GitHub advisories for 1.5.0. It runs at build time only; nothing from it
+  reaches the browser.
+- Size: 1 package, about 1.9 MB unpacked, mostly separate builds and types; the build only loads
+  the pieces it imports.
+- Alternatives: zod (larger, fewer tree-shaking options); ajv with JSON Schema (compiles validators
+  with `new Function`, which this repo bans); hand-written checks (no consistent key paths in
+  errors).
+
 ## typescript 6.0.3 (dev)
 
 - What: the type checker, and the compiler that emits the build pipeline.
@@ -104,6 +120,17 @@ version.
   itself, 13 direct dependencies.
 - Alternatives: node:test (no TSX transform, so tests would need a compile step first); Jest
   (heavier, and TypeScript needs extra transforms).
+
+## fast-check 4.10.2 (dev)
+
+- What: property-based testing.
+- Why: the href and plain text rules are tested over generated inputs (any string, any banned
+  character anywhere), not only hand-picked examples.
+- Optional: yes, but the generated cases catch what examples miss.
+- License: MIT.
+- Security: no install scripts. `pnpm audit` clean, no GitHub advisories for 4.10.2. Tests only.
+- Size: 2 packages (itself and pure-rand 8.4.2, MIT), about 1.5 MB unpacked.
+- Alternatives: example tests only.
 
 ## prettier 3.9.10 (dev)
 
