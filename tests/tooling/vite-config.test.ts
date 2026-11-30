@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import config, { oneFilePerEntry } from '../../vite.config.ts';
+import testConfig from '../../vitest.config.ts';
+
+describe('vitest config', () => {
+  it('refuses .only and never rewrites snapshots, locally as in CI', () => {
+    expect(testConfig.test?.allowOnly).toBe(false);
+    expect(testConfig.test?.update).toBe(false);
+  });
+});
 
 type Hook = (this: { error: (message: string) => never }, options: unknown, bundle: unknown) => void;
 

@@ -6,6 +6,9 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.{ts,tsx}', 'tests/tooling/**/*.test.ts'],
     environment: 'node',
+    // a stray .only or a snapshot rewrite fails here just as it does in CI
+    allowOnly: false,
+    update: false,
     reporters: ['default', 'junit'],
     outputFile: { junit: 'test-results/unit.xml' },
   },
