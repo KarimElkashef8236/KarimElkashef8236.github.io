@@ -24,7 +24,9 @@ el.addEventListener('click', () => undefined, { signal });
 Reflect.set(el, 'innerHTML', 'x'); // lint: no-restricted-syntax
 Reflect.set(el, `outerHTML`, 'x'); // lint: no-restricted-syntax
 Object.assign(el, { innerHTML: 'x' }); // lint: no-restricted-syntax
-Object.assign(el, { srcdoc: 'x' }); // lint: no-restricted-syntax x2
+Object.assign(el, { srcdoc: 'x' }); // lint: no-restricted-syntax
+// prettier-ignore
+Object.assign(el, { 'srcdoc': 'x' }); // lint: no-restricted-syntax x2
 el.setAttribute('onclick', 'go()'); // lint: no-restricted-syntax
 el.setAttribute('srcdoc', 'x'); // lint: no-restricted-syntax x2
 el.setAttribute('title', 'fine');
