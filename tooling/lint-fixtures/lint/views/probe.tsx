@@ -23,4 +23,6 @@ export const sheet = <style>{'p { margin: 0 }'}</style>; // lint: no-restricted-
 export const script = <script src="/x.js"></script>; // lint: no-restricted-syntax
 export const raw = <div dangerouslySetInnerHTML={{ __html: 'x' }} />; // lint: no-restricted-syntax
 export const framed = <iframe title="x" srcdoc="<b>x</b>" />; // lint: no-restricted-syntax
+export const camel = <iframe title="x" srcDoc={'<b>x</b>'} />; // lint: no-restricted-syntax
+export const keyed = { srcDoc: '<b>x</b>' }; // lint: no-restricted-syntax
 export const fine = <a href="/">home</a>;

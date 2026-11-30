@@ -32,6 +32,8 @@ const SINKS = [
   'writeln',
 ];
 const SINK = `/^(${SINKS.join('|')})$/`;
+// JSX props and object keys can spell a sink in any case (srcDoc): attributes are case-insensitive
+const SINK_ANY_CASE = `/^(${SINKS.join('|')})$/i`;
 const SINK_MESSAGE = 'HTML string sinks are banned: render at build time or build nodes with the DOM API.';
 const WRITE_MESSAGE = 'document.write is banned.';
 const DANGEROUS_MESSAGE = 'dangerouslySetInnerHTML is banned: views render escaped text only.';
@@ -63,12 +65,12 @@ const SECURITY_SYNTAX = [
     SINK_MESSAGE,
   ),
   // a sink name as an object key (Object.assign) or as a plain string (Reflect.set)
-  ban(`Property[key.name=${SINK}]`, SINK_MESSAGE),
-  ban(`Property[key.value=${SINK}]`, SINK_MESSAGE),
+  ban(`Property[key.name=${SINK_ANY_CASE}]`, SINK_MESSAGE),
+  ban(`Property[key.value=${SINK_ANY_CASE}]`, SINK_MESSAGE),
   ban(`Literal[value=${SINK}]`, SINK_MESSAGE),
   ban(`TemplateLiteral[expressions.length=0][quasis.0.value.cooked=${SINK}]`, SINK_MESSAGE),
   // a sink as a JSX attribute, as in <iframe srcdoc=...>
-  ban(`JSXAttribute[name.name=${SINK}]`, SINK_MESSAGE),
+  ban(`JSXAttribute[name.name=${SINK_ANY_CASE}]`, SINK_MESSAGE),
   ...SET_ATTRIBUTE_SYNTAX,
   ban(`MemberExpression[object.name='document'][property.name='write']`, WRITE_MESSAGE),
   ban(`MemberExpression[object.name='document'][property.value='write']`, WRITE_MESSAGE),
