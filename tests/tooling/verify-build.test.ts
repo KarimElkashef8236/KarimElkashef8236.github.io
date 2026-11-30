@@ -356,6 +356,23 @@ describe('verifyBuild', () => {
       expect(await check(await dist({ 'index.html': page({ body }) }))).toContain('javascript: URL');
     });
 
+    it('an alt or title that starts like a script URL is text, not a URL', async () => {
+      const prose = 'JavaScript: the language I use most';
+      const parts = {
+        head: `<meta name="description" content="${prose}"/>`,
+        body: `<img src="/favicon.svg" alt="${prose}" title="${prose}"/>`,
+      };
+      expect(await check(await dist({ 'index.html': page(parts) }))).toBe('');
+    });
+
+    it.each(['href', 'src', 'action', 'formaction', 'data', 'poster', 'cite', 'background'])(
+      'a script URL in %s fails',
+      async (name) => {
+        const body = `<p ${name}="${SCRIPT_URL}">x</p>`;
+        expect(await check(await dist({ 'index.html': page({ body }) }))).toContain('javascript: URL');
+      },
+    );
+
     it('prose with commas, semicolons and colons in a description, alt or title passes', async () => {
       const prose = 'Languages: TypeScript, JavaScript: daily; Python: sometimes';
       const parts = {

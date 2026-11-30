@@ -105,10 +105,20 @@ const startsWithScriptScheme = (value: string): boolean =>
 // each part can be a URL of its own. Every other attribute is checked as one value, so prose
 // with commas and colons in an alt, a title or a description isn't read as a list.
 const LIST_ATTRIBUTES = new Set(['srcset', 'imagesrcset', 'ping', 'values', 'from', 'to', 'by']);
-const isScriptUrl = (name: string, value: string): boolean =>
-  [value, ...(LIST_ATTRIBUTES.has(name) ? [...value.split(/[,;]/), ...value.split(/\s+/)] : [])].some(
-    (part) => startsWithScriptScheme(part.trim()),
-  );
+// attributes a browser reads as a URL; text such as an alt or a title that starts with
+// "JavaScript:" is just text
+const URL_ATTRIBUTES = new Set([
+  'href', 'src', 'xlink:href', 'action', 'formaction', 'data', 'poster', 'cite', 'background',
+]); // prettier-ignore
+const isScriptUrl = (attribute: string, value: string): boolean => {
+  const name = attribute.toLowerCase();
+  if (LIST_ATTRIBUTES.has(name)) {
+    return [value, ...value.split(/[,;]/), ...value.split(/\s+/)].some((part) =>
+      startsWithScriptScheme(part.trim()),
+    );
+  }
+  return URL_ATTRIBUTES.has(name) && startsWithScriptScheme(value.trim());
+};
 
 function tags(html: string, from = 0, to = html.length): Tag[] {
   const found: Tag[] = [];
