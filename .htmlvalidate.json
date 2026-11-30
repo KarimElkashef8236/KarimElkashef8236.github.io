@@ -1,0 +1,10 @@
+{
+  "extends": ["html-validate:recommended", "html-validate:document"],
+  "rules": {
+    "doctype-style": ["error", { "style": "lowercase" }],
+    "void-style": ["error", { "style": "selfclose" }],
+    "no-inline-style": "error",
+    "require-sri": "error",
+    "require-csp-nonce": "error"
+  }
+}

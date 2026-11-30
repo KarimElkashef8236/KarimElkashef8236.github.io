@@ -160,6 +160,23 @@ version.
 - Size: 2 packages (itself and pure-rand 8.4.2, MIT), about 1.5 MB unpacked.
 - Alternatives: example tests only.
 
+## html-validate 11.21.1 (dev)
+
+- What: an HTML validator that runs offline in Node.
+- Why: every rendered page is validated in the unit tests and again over the built site.
+  `require-csp-nonce` turns any inline `<script>` or `<style>` into an error (the site never uses
+  nonces), `no-inline-style` catches style attributes, and `require-sri` catches a stylesheet or
+  script without integrity.
+- Optional: no, it's one of the build gates.
+- License: MIT.
+- Security: no install scripts. `pnpm audit` clean, no GitHub advisories for 11.21.1. Pure
+  JavaScript, no Java. It's the newest 11.x older than seven days at install time (11.22 and later
+  are younger).
+- Size: 13 packages of its own (ajv and a few small helpers), 6 direct dependencies, about 11 MB
+  unpacked including its bundled element metadata and schemas. Its optional vitest peer is already
+  here.
+- Alternatives: the Nu HTML Checker (vnu-jar, needs Java, and its install can download a JRE).
+
 ## prettier 3.9.10 (dev)
 
 - What: the code formatter.
