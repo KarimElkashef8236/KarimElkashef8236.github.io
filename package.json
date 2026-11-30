@@ -20,6 +20,7 @@
     "validate:html": "html-validate \"dist/**/*.html\"",
     "links": "node tooling/check-links.ts dist",
     "links:external": "node tooling/check-links.ts dist --external",
+    "serve": "node tooling/serve.ts dist --port 4173",
     "check:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm verify:build",
     "check": "pnpm check:fast && pnpm validate:html && pnpm links"
   },
