@@ -45,19 +45,23 @@ export function summarize(lhr: unknown): LighthouseSummary {
       return [id, typeof score === 'number' ? score : 0];
     }),
   ) as Record<Category, number>;
-  const bytes = Object.fromEntries(
-    BYTE_KINDS.map((kind) => {
-      const size = row(kind)?.['transferSize'];
-      return [kind, typeof size === 'number' ? size : 0];
-    }),
-  ) as Record<ByteKind, number>;
-  const thirdParty = row('third-party')?.['requestCount'];
+  // a missing row would read as zero bytes and pass every budget, so it's an error instead
+  const number = (type: string, field: string): number => {
+    const value = row(type)?.[field];
+    if (typeof value !== 'number') throw new Error(`the resource summary has no ${type} row with a ${field}`);
+    return value;
+  };
+  const bytes = Object.fromEntries(BYTE_KINDS.map((kind) => [kind, number(kind, 'transferSize')])) as Record<
+    ByteKind,
+    number
+  >;
+  const thirdParty = number('third-party', 'requestCount');
   return {
     url,
     formFactor: at(lhr, 'configSettings', 'formFactor') === 'desktop' ? 'desktop' : 'mobile',
     scores,
     bytes,
-    thirdPartyRequests: typeof thirdParty === 'number' ? thirdParty : 0,
+    thirdPartyRequests: thirdParty,
     noindex: at(lhr, 'audits', 'is-crawlable', 'score') === 0,
   };
 }

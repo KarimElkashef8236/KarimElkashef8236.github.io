@@ -73,6 +73,18 @@ describe('summarize', () => {
     expect(summary.noindex).toBe(true);
   });
 
+  it.each(['document', 'script', 'stylesheet', 'image', 'font', 'total', 'third-party'])(
+    'refuses a report whose resource summary has no %s row',
+    (row) => {
+      const report = lhr() as {
+        audits: { 'resource-summary': { details: { items: { resourceType: string }[] } } };
+      };
+      const details = report.audits['resource-summary'].details;
+      details.items = details.items.filter((item) => item.resourceType !== row);
+      expect(() => summarize(report)).toThrow(row);
+    },
+  );
+
   it('refuses something that is not a report', () => {
     expect(() => summarize({})).toThrow(/report/);
     expect(() => summarize(null)).toThrow(/report/);
