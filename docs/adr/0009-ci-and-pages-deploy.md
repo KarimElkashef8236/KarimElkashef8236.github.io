@@ -56,11 +56,13 @@ How `main` moves:
 Going live, in this order:
 
 1. The old holding page is kept on its own branch, so it can be served again.
-2. In the repo settings, the Pages source switches from the branch publisher to GitHub Actions. I
+2. The repo settings listed above are turned on, and each one is confirmed in the settings
+   afterwards, private vulnerability reporting included, since SECURITY.md points to it.
+3. In the repo settings, the Pages source switches from the branch publisher to GitHub Actions. I
    check the live site right after the switch.
-3. Only then does `main` move: it's fast-forwarded to the reviewed commit and pushed. That push
+4. Only then does `main` move: it's fast-forwarded to the reviewed commit and pushed. That push
    runs CI, and the deploy job publishes the site once every check passes.
-4. I check the live site again after that first deploy.
+5. I check the live site again after that first deploy.
 
 Rolling back:
 

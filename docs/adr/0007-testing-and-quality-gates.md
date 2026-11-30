@@ -84,7 +84,8 @@ On the repo and its history:
 - `pnpm audit` at level low (ADR-0004).
 
 How they run: `pnpm check:fast` before every commit, `pnpm check` before I push, and CI runs the
-same checks on every push (ADR-0009).
+same checks on every push to `main` or a milestone branch and on every pull request to `main`
+(ADR-0009).
 
 ## Evidence
 

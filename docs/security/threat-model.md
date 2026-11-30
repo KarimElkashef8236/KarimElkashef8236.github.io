@@ -58,15 +58,16 @@ Actions deploy (ADR-0009). Until then they aren't in place.
 - T8 A dev dependency running on my machine during a build or test. It runs as me, so it could read
   other files and credentials there, push through the GitHub API or change repo settings, and no
   local hook sees an API call.
-  - The small reviewed tree and the release age gate make it less likely. Maintainer account
-    hardening, and from the cutover a ruleset with no bypass, limit what a push can do. Containers
-    get only what they need: the secret scan sees a mirror clone of the history and the built
-    site, read-only, with no network (`tests/tooling/secrets.test.ts`).
+  - Once a dependency runs as the maintainer, it has the maintainer's GitHub access, and neither
+    the ruleset nor account hardening stops that. The defenses are the ones that keep it from
+    running at all: the small reviewed tree and the release age gate. Containers get only what
+    they need: the secret scan sees a mirror clone of the history and the built site, read-only,
+    with no network (`tests/tooling/secrets.test.ts`).
 - T9 Public text outside git: pull request titles and bodies, comments, issues, workflow run
   names, logs and artifacts, Dependabot pull requests, the repo's About, topics and social preview.
   - That text is written in a file first and goes through the same local privacy check as a
-    commit. CI never prints environment variables, tokens or local paths, and only uploads report
-    folders (`tests/tooling/workflow-policy.test.ts`).
+    commit. CI never prints environment variables, tokens or local paths, and uploads only the
+    test reports and, on `main`, the Pages artifact (`tests/tooling/workflow-policy.test.ts`).
 - T10 A pushed commit is effectively permanent: it stays fetchable after its branch is deleted or
   force-pushed, and cleaning it up takes GitHub Support plus rotating anything it exposed.
   - So every check runs before a push, never after: the commit hooks, a local pre-push privacy
