@@ -1,0 +1,75 @@
+# ADR-0003: MVC layers, the content model, and how both are enforced
+
+Status: accepted (2026-11-30)
+
+## Context
+
+Everything on the site comes from data files in `content/`. I want three things to stay true as
+the site grows: content is checked before anything renders, markup can't do anything surprising,
+and the code that reaches the browser stays tiny. A layering rule written in a doc drifts the first
+time it's inconvenient, so each rule needs a tool that fails the build when it's broken, and a test
+that proves the tool still catches it.
+
+## Decision
+
+The code under `src/` is split into layers, and dependencies only point one way.
+
+- `src/models`: content types and validation with valibot. Pure: no DOM, no Node, no file system.
+- `src/views`: Preact function components rendered to strings at build time. They get everything
+  they show as props, import model types only, and never load data.
+- `src/controllers/site`: build-time routing, page assembly and the Content Security Policy. Pure.
+- `src/controllers/client`: small browser controllers that enhance markup a view already produced.
+  They never render markup. This is the only code that ships to the browser.
+- `src/platform`: file system, hashing and reading the bundler's manifest. Model types only.
+- `src/main.ts`: the one place the layers meet.
+
+The content model:
+
+- Content is plain JSON, validated with strict objects, so a typo'd key fails instead of being
+  ignored.
+- Short copy is structured inline text: a paragraph is a list of plain strings and links. There's
+  no Markdown or raw HTML path in the short copy at all.
+- Plain text is trimmed, length-limited, and rejects control characters, bidi overrides and
+  isolates, hidden characters and the dash family the house style avoids. Markup characters are
+  kept as they are; escaping is the view's job.
+- A link has `text`, `href` and an optional `download` file name. The build adds
+  `target: internal | external | mailto`. The name `kind` is kept free for an authored link kind
+  later.
+- An href is an absolute https URL without credentials, a single-address `mailto:`, or a site path
+  starting with one slash. Everything else fails, including `javascript:` in any spelling.
+- `parseContent(files, buildDate)` takes every content file as a map of path to parsed value, runs
+  the parser registered for each path, then a cross-reference pass. Every error names the file and
+  the dotted key path.
+- Dates are strings (`YYYY-MM-DD`, `YYYY-MM`), never `Date` objects, so no time zone can shift a
+  day. The build date is passed in, so the models stay pure and two builds of the same content give
+  the same bytes.
+
+Three independent checks enforce the layers:
+
+1. The compiler. `tsconfig.pure.json` covers models, views and site controllers with only the
+   ES library and no ambient types, so `document`, `window` or `process` there is a type error.
+   `tsconfig.client.json` adds the DOM for client controllers only. `tsconfig.node.json` covers
+   platform, the build entry, tests, tooling and config files.
+2. dependency-cruiser (`.dependency-cruiser.cjs`). One allowlist rule per layer, plus named rules:
+   views and platform see models as types only, site code never imports tests or tooling, unit
+   tests next to the code only share helpers from `tests/support`, nothing imports a test file, no
+   cycles, nothing unresolvable, no dev dependencies in site code, Node builtins only in platform
+   and the build entry, and no orphan modules.
+3. ESLint blocks per layer (ADR-0006): banned globals and imports in the pure layers, plus the
+   security bans everywhere in `src`.
+
+## Evidence
+
+- `tests/tooling/boundaries.test.ts` runs dependency-cruiser over one tiny source tree per rule in
+  `tooling/lint-fixtures/boundaries/`. The folder names must equal the rule names, the `clean` tree
+  must report nothing, and every other tree must trip its own rule and nothing else.
+- dependency-cruiser's
+  [rules reference](https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md)
+  for `dependencyTypesNot: ['type-only']`, `orphan` and `circular`.
+
+## Consequences
+
+- Letting a layer use a new package is a one-line allowlist change, and the clean fixture tree
+  grows to cover it.
+- Unit tests sit next to the code they test, but a test file can't become a dependency of anything.
+- Views can't fetch or compute their own data. That's more props to pass, and it's deliberate.

@@ -129,3 +129,18 @@ version.
   for the current system get installed), 5 direct dependencies, about 2.4 MB unpacked for vite.
 - Alternatives: Rolldown on its own (vite is already here for Vitest); tsc output plus copying the
   CSS by hand (no hashing or bundling).
+
+## dependency-cruiser 18.7.0 (dev)
+
+- What: checks the import graph of `src` against rules.
+- Why: it enforces the layers in ADR-0003 (per-layer allowlists, type-only model imports, no
+  cycles, no orphans, no dev dependencies in site code) and reads `.ts` and `.tsx` directly.
+- Optional: no, it's one of the three layer checks.
+- License: MIT.
+- Security: no install scripts. `pnpm audit` clean, no GitHub advisories for 18.7.0. It only runs
+  locally and in CI, never in the site. It uses the TypeScript compiler already in the tree and
+  supports TypeScript below 7.
+- Size: 43 packages, about 1 MB unpacked, 18 direct dependencies (an acorn parser family,
+  enhanced-resolve, commander and small helpers).
+- Alternatives: ESLint import plugins (eslint-plugin-boundaries plus eslint-plugin-import cover most
+  of this as two more plugins with their own trees); madge (cycles only).
