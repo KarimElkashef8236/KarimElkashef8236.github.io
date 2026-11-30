@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.svg text eol=lf
+*.vtt text eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.avif binary
+*.webp binary
+*.mp4 binary
+*.webm binary
+*.woff2 binary
+*.pdf binary

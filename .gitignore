@@ -1,0 +1,19 @@
+node_modules/
+dist/
+dist.next/
+dist.old/
+.build/
+.lighthouseci/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+.tools/
+
+# screenshots are never committed
+tests/e2e/__screenshots__/
+**/*-snapshots/
+
+*.log
+.env
+.env.*

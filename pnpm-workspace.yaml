@@ -1,0 +1,25 @@
+# Install hardening. Any change here is a reviewed change, see docs/deps.md.
+
+# nothing runs at install time unless it's reviewed
+strictDepBuilds: true
+dangerouslyAllowAllBuilds: false
+
+# a version has to be a week old before it can land
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+minimumReleaseAgeIgnoreMissingTime: false
+
+# where packages come from
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
+
+# the toolchain has to match the pins
+engineStrict: true
+pmOnFail: error
+verifyDepsBeforeRun: error
+
+# exact versions only
+savePrefix: ''
+
+audit:
+  level: low
