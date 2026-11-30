@@ -3,7 +3,7 @@ dist/
 dist.next/
 dist.old/
 .build/
-.lighthouseci/
+lighthouse-reports/
 coverage/
 playwright-report/
 test-results/

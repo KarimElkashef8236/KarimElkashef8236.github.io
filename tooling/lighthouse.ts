@@ -1,6 +1,7 @@
 // Runs Lighthouse against the built site, served the way Pages serves it, in Playwright's own
 // Chromium: three runs per page and form factor, budgets checked on the median. Reports are kept
-// in .lighthouseci/ (git-ignored) and never uploaded anywhere.
+// in lighthouse-reports/ (git-ignored). CI keeps them as a 7-day run artifact only when a budget
+// fails, and nothing is sent to any outside service.
 // Usage: node tooling/lighthouse.ts  (after pnpm build)
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -15,7 +16,7 @@ const RUNS = 3;
 // the 404 page is audited at its own path, which answers 200: Lighthouse won't audit a 404 status
 const PAGES = ['/', '/404.html'];
 const FORM_FACTORS = ['mobile', 'desktop'] as const;
-const REPORTS = '.lighthouseci';
+const REPORTS = 'lighthouse-reports';
 
 const freePort = (): Promise<number> =>
   new Promise((resolve, reject) => {

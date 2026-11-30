@@ -6,7 +6,7 @@ coverage
 playwright-report
 test-results
 blob-report
-.lighthouseci
+lighthouse-reports
 pnpm-lock.yaml
 *.md
 

@@ -132,7 +132,7 @@ export default [
       'playwright-report/',
       'test-results/',
       'blob-report/',
-      '.lighthouseci/',
+      'lighthouse-reports/',
       '.tools/',
       'tooling/lint-fixtures/',
     ],

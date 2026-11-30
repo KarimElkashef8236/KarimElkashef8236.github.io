@@ -79,6 +79,7 @@ ${digestCheck}
           name: playwright-report
           path: playwright-report
           retention-days: 7
+          if-no-files-found: error
 
   lighthouse:
     needs: build
@@ -287,6 +288,16 @@ describe('workflow policy', () => {
     [
       'an artifact of an unexpected folder',
       () => swap('          path: playwright-report', '          path: .'),
+      'path',
+    ],
+    [
+      'a report upload that may silently be empty',
+      () => swap('          if-no-files-found: error\n', ''),
+      'if-no-files-found',
+    ],
+    [
+      'an artifact of a dot folder, which upload-artifact would silently skip',
+      () => swap('          path: playwright-report', '          path: .lighthouseci'),
       'path',
     ],
     [

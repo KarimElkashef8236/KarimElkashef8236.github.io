@@ -65,7 +65,8 @@ const REVIEWED_PERMISSIONS: Readonly<Record<string, string>> = {
   deploy: 'id-token: write, pages: write',
 };
 const DIGEST_JOBS = ['e2e', 'lighthouse', 'secrets'];
-const ARTIFACT_PATHS = new Set(['dist', 'playwright-report', '.lighthouseci']);
+// no dot folders: upload-artifact skips hidden paths, so such an upload would silently be empty
+const ARTIFACT_PATHS = new Set(['dist', 'playwright-report', 'lighthouse-reports']);
 const EXPRESSION = ['$', '{{'].join('');
 // the exact reviewed condition for anything that publishes
 const MAIN_ONLY =
@@ -144,6 +145,9 @@ export function checkWorkflow(text: string, file: string): string[] {
       const retention = Number(input('retention-days'));
       if (!(retention >= 1 && retention <= 7)) at(step, 'artifacts need retention-days between 1 and 7');
       if (input('include-hidden-files') === 'true') at(step, 'artifacts may not include hidden files');
+    }
+    if (uses.startsWith('actions/upload-artifact@') && input('if-no-files-found') !== 'error') {
+      at(step, 'report uploads need if-no-files-found: error, so an empty upload fails loudly');
     }
     const condition = step.key === 'if' ? step.value : child(step, 'if')?.value;
     if (uses.startsWith('actions/upload-pages-artifact@') && condition !== MAIN_ONLY) {
