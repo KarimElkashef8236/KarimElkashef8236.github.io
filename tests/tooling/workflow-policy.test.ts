@@ -136,13 +136,12 @@ describe('workflow policy', () => {
   });
 
   it('quoted keys are read like plain ones', () => {
-    const quoted = CLEAN.replace(
-      '  workflow_dispatch:',
-      `  workflow_dispatch:\n  "pull_request_target":`,
-    ).replace('permissions: {}', "'permissions': write-all");
-    const found = problems(quoted);
-    expect(found).toContain('pull_request_target');
-    expect(found).toContain('top-level permissions');
+    // a correct workflow with its keys quoted must still pass; read literally, it would have no
+    // triggers and no top-level permissions
+    const quoted = CLEAN.replace('\non:\n', '\n"on":\n').replace('permissions: {}', "'permissions': {}");
+    expect(checkWorkflow(quoted, 'ci.yml')).toEqual([]);
+    const banned = quoted.replace('  workflow_dispatch:', `  workflow_dispatch:\n  "pull_request_target":`);
+    expect(problems(banned)).toContain('pull_request_target');
   });
 
   it('a workflow without triggers or jobs fails', () => {
@@ -331,6 +330,67 @@ describe('workflow policy', () => {
           '          retention-days: 7\n          include-hidden-files: true',
         ),
       'hidden',
+    ],
+    [
+      'an artifact with hidden files, quoted',
+      () =>
+        swap(
+          '          retention-days: 7',
+          "          retention-days: 7\n          include-hidden-files: 'true'",
+        ),
+      'hidden',
+    ],
+    [
+      'an artifact with hidden files, capitalised',
+      () =>
+        swap(
+          '          retention-days: 7',
+          '          retention-days: 7\n          include-hidden-files: True',
+        ),
+      'hidden',
+    ],
+    [
+      'a flow-style mapping',
+      () =>
+        swap(
+          '    permissions:\n      contents: read\n    steps:',
+          '    permissions: { contents: write }\n    steps:',
+        ),
+      'flow-style',
+    ],
+    [
+      'a flow-style list other than the reviewed ones',
+      () => swap('    branches: [main]', '    branches: [main, dev]'),
+      'flow-style',
+    ],
+    [
+      'an anchor and an alias',
+      () =>
+        swap(
+          '      - run: pnpm e2e:ci',
+          '      - run: pnpm e2e:ci\n        env: &shared\n          A: b\n      - run: pnpm lighthouse\n        env: *shared',
+        ),
+      'anchor',
+    ],
+    [
+      'a merge key',
+      () => swap('      - run: pnpm e2e:ci', '      - run: pnpm e2e:ci\n        env:\n          <<: {}'),
+      'merge key',
+    ],
+    [
+      'a privileged service container',
+      () =>
+        CLEAN.replace(
+          '    outputs:',
+          `    services:\n      cache:\n        image: ${IMAGE}\n        options: --user 1001 --privileged\n    outputs:`,
+        ),
+      'privileged',
+    ],
+    [
+      'a service container running as root',
+      () =>
+        CLEAN.replace('    outputs:', `    services:\n      cache:\n        image: ${IMAGE}\n    outputs:`),
+      '--user 1001',
     ],
     [
       'a privileged container',

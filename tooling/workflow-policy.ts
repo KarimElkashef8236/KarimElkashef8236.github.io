@@ -56,6 +56,18 @@ function parse(text: string): YamlNode[] {
 
 const child = (node: YamlNode | undefined, key: string): YamlNode | undefined =>
   node?.children.find((c) => c.key === key);
+// a scalar as YAML reads it: 'true', "true" and true are the same value
+const scalar = (value: string | undefined): string | undefined => value?.replace(/^(['"])(.*)\1$/, '$2');
+const isFalse = (value: string | undefined): boolean => scalar(value)?.toLowerCase() === 'false';
+
+// the only flow-style values this parser accepts, exactly as reviewed; anything else in { } or
+// [ ] is a structure it doesn't follow, so it fails instead of being misread
+const REVIEWED_FLOW = new Set([
+  'permissions: {}',
+  "branches: [main, 'm[0-9]*-*']",
+  'branches: [main]',
+  'needs: [build, e2e, lighthouse, secrets]',
+]);
 const walk = (nodes: readonly YamlNode[]): YamlNode[] => nodes.flatMap((n) => [n, ...walk(n.children)]);
 
 const REVIEWED_PERMISSIONS: Readonly<Record<string, string>> = {
@@ -95,6 +107,15 @@ export function checkWorkflow(text: string, file: string): string[] {
   const topPermissions = top.find((n) => n.key === 'permissions');
   if (topPermissions?.value !== '{}') at(topPermissions, 'top-level permissions must be {}');
 
+  // YAML this parser can't follow: flow style beyond the reviewed lists, anchors, aliases, merges
+  for (const node of all.filter((n) => n.key !== 'run')) {
+    if (node.key === '<<') at(node, 'no merge keys (<<): write the values out');
+    if (/^[&*]/.test(node.value)) at(node, 'no anchors or aliases: write the values out');
+    if (/^[{[]/.test(node.value) && !REVIEWED_FLOW.has(`${node.key}: ${node.value}`)) {
+      at(node, 'no flow-style { } or [ ] values beyond the reviewed lists');
+    }
+  }
+
   // anything that reads secrets or the token, or skips e2e projects
   for (const node of all) {
     if (/\bsecrets\./i.test(node.raw)) at(node, 'no secret may be used');
@@ -114,8 +135,13 @@ export function checkWorkflow(text: string, file: string): string[] {
   for (const node of all.filter((n) => n.key === 'image' || (n.key === 'container' && n.value !== ''))) {
     if (!/@sha256:[0-9a-f]{64}$/.test(node.value)) at(node, 'container images must be pinned by digest');
   }
-  for (const node of all.filter((n) => n.key === 'container')) {
-    const options = child(node, 'options')?.value ?? '';
+  // job containers and service containers alike
+  const runtimes = [
+    ...all.filter((n) => n.key === 'container'),
+    ...all.filter((n) => n.key === 'services').flatMap((n) => n.children),
+  ];
+  for (const node of runtimes) {
+    const options = scalar(child(node, 'options')?.value) ?? '';
     if (/--privileged/.test(options)) at(node, 'containers may not run privileged');
     if (!/(^|\s)--user 1001(\s|$)/.test(options)) at(node, 'containers run with --user 1001, not as root');
   }
@@ -137,11 +163,11 @@ export function checkWorkflow(text: string, file: string): string[] {
   for (const step of steps) {
     const uses = step.key === 'uses' ? step.value : (child(step, 'uses')?.value ?? '');
     const withNode = child(step, 'with');
-    const input = (name: string): string | undefined => child(withNode, name)?.value;
-    if (uses.startsWith('actions/checkout@') && input('persist-credentials') !== 'false') {
+    const input = (name: string): string | undefined => scalar(child(withNode, name)?.value);
+    if (uses.startsWith('actions/checkout@') && !isFalse(input('persist-credentials'))) {
       at(step, 'checkout needs persist-credentials: false');
     }
-    if (uses.startsWith('actions/setup-node@') && input('package-manager-cache') !== 'false') {
+    if (uses.startsWith('actions/setup-node@') && !isFalse(input('package-manager-cache'))) {
       at(step, 'setup-node needs package-manager-cache: false');
     }
     if (/^actions\/upload-(pages-)?artifact@/.test(uses)) {
@@ -149,7 +175,9 @@ export function checkWorkflow(text: string, file: string): string[] {
         at(step, 'artifacts may only upload dist or a report folder (path)');
       const retention = Number(input('retention-days'));
       if (!(retention >= 1 && retention <= 7)) at(step, 'artifacts need retention-days between 1 and 7');
-      if (input('include-hidden-files') === 'true') at(step, 'artifacts may not include hidden files');
+      // fail closed: anything but an explicit false (or leaving it out) counts as on
+      const hidden = input('include-hidden-files');
+      if (hidden !== undefined && !isFalse(hidden)) at(step, 'artifacts may not include hidden files');
     }
     if (uses.startsWith('actions/upload-artifact@') && input('if-no-files-found') !== 'error') {
       at(step, 'report uploads need if-no-files-found: error, so an empty upload fails loudly');
