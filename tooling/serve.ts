@@ -75,7 +75,7 @@ export function resolveRequest(_distDir: string, urlPath: string, fs: FileChecks
 }
 
 // the file on disk for a dist path, or null if it would land anywhere outside dist
-function inside(distDir: string, path: string): string | null {
+export function inside(distDir: string, path: string): string | null {
   const root = resolve(distDir);
   const full = resolve(root, ...path.split('/'));
   const back = relative(root, full);

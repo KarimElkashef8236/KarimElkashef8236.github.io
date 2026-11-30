@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { contentType, resolveRequest, startServer } from '../../tooling/serve.ts';
+import { contentType, inside, resolveRequest, startServer } from '../../tooling/serve.ts';
 
 // a fake dist: index, 404, one folder with an index, one asset
 const FILES = new Set(['index.html', '404.html', 'dir/index.html', 'assets/app.js', 'empty-dir-marker']);
@@ -43,7 +43,19 @@ describe('resolveRequest', () => {
     expect(resolve('/dir/')).toEqual({ status: 200, file: 'dir/index.html' });
   });
 
-  it('encoded traversal never leaves dist', () => {
+  it('encoded traversal never leaves dist, and never reaches the file system', () => {
+    // a file system that blows up on any step out of dist, so the segment check is what keeps
+    // these from getting that far, not a lucky miss
+    const guarded = {
+      isFile: (path: string): boolean => {
+        if (path.includes('..')) throw new Error(`asked about ${path}`);
+        return fakeFs.isFile(path);
+      },
+      isDir: (path: string): boolean => {
+        if (path.includes('..')) throw new Error(`asked about ${path}`);
+        return fakeFs.isDir(path);
+      },
+    };
     for (const url of [
       '/%2e%2e/x',
       '/..%5cx',
@@ -58,7 +70,7 @@ describe('resolveRequest', () => {
       '/dir%2f..%2f..%2fx',
       '/..%2F..%2Fx',
     ]) {
-      expect(resolve(url), url).toEqual({ status: 404, file: '404.html' });
+      expect(resolveRequest('dist', url, guarded), url).toEqual({ status: 404, file: '404.html' });
     }
   });
 
@@ -70,6 +82,27 @@ describe('resolveRequest', () => {
   it('without a 404 page, a miss has no body file', () => {
     const bare = { isFile: (path: string) => path === 'index.html', isDir: () => false };
     expect(resolveRequest('dist', '/nope', bare)).toEqual({ status: 404, file: null });
+  });
+});
+
+describe('inside', () => {
+  const dist = join(tmpdir(), 'site-dist');
+
+  it('maps a dist path to its file', () => {
+    expect(inside(dist, 'dir/index.html')).toBe(join(dist, 'dir', 'index.html'));
+  });
+
+  it('refuses a path that steps out of dist', () => {
+    expect(inside(dist, '../secret.txt')).toBeNull();
+  });
+
+  it('refuses a path that steps out through decoded slashes', () => {
+    // what dir%2f..%2f..%2fsecret.txt turns into once decoded
+    expect(inside(dist, 'dir/../../secret.txt')).toBeNull();
+  });
+
+  it("refuses dist's own folder", () => {
+    for (const path of ['', '.', 'dir/..']) expect(inside(dist, path), path).toBeNull();
   });
 });
 
