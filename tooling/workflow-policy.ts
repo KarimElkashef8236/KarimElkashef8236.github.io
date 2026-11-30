@@ -67,6 +67,9 @@ const REVIEWED_PERMISSIONS: Readonly<Record<string, string>> = {
 const DIGEST_JOBS = ['e2e', 'lighthouse', 'secrets'];
 const ARTIFACT_PATHS = new Set(['dist', 'playwright-report', '.lighthouseci']);
 const EXPRESSION = ['$', '{{'].join('');
+// the exact reviewed condition for anything that publishes
+const MAIN_ONLY =
+  "github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')";
 
 export function checkWorkflow(text: string, file: string): string[] {
   const problems: string[] = [];
@@ -142,6 +145,10 @@ export function checkWorkflow(text: string, file: string): string[] {
       if (!(retention >= 1 && retention <= 7)) at(step, 'artifacts need retention-days between 1 and 7');
       if (input('include-hidden-files') === 'true') at(step, 'artifacts may not include hidden files');
     }
+    const condition = step.key === 'if' ? step.value : child(step, 'if')?.value;
+    if (uses.startsWith('actions/upload-pages-artifact@') && condition !== MAIN_ONLY) {
+      at(step, `the Pages artifact is only built on main (if: ${MAIN_ONLY})`);
+    }
   }
 
   // jobs
@@ -180,13 +187,8 @@ export function checkWorkflow(text: string, file: string): string[] {
 
   const deploy = jobs.find((j) => j.key === 'deploy');
   if (deploy) {
-    const condition = child(deploy, 'if')?.value ?? '';
-    if (
-      !condition.includes("github.ref == 'refs/heads/main'") ||
-      !condition.includes("github.event_name == 'push'") ||
-      !condition.includes("github.event_name == 'workflow_dispatch'")
-    ) {
-      at(deploy, 'deploy may only run on main, for a push or a manual run');
+    if (child(deploy, 'if')?.value !== MAIN_ONLY) {
+      at(deploy, `deploy may only run on main, for a push or a manual run (if: ${MAIN_ONLY})`);
     }
     const needs = (child(deploy, 'needs')?.value ?? '')
       .replace(/[[\]\s]/g, '')

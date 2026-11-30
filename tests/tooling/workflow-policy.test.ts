@@ -338,6 +338,24 @@ describe('workflow policy', () => {
       'deploy',
     ],
     [
+      'a deploy condition loosened with or',
+      () =>
+        swap(
+          "  deploy:\n    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')",
+          "  deploy:\n    if: github.ref == 'refs/heads/main' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'",
+        ),
+      'deploy',
+    ],
+    [
+      'a Pages artifact uploaded from any branch',
+      () =>
+        swap(
+          "      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')\n        uses: actions/upload-pages-artifact",
+          '      - if: always()\n        uses: actions/upload-pages-artifact',
+        ),
+      'Pages artifact',
+    ],
+    [
       'a deploy outside the Pages environment',
       () => swap('      name: github-pages', '      name: production'),
       'environment',
@@ -376,6 +394,7 @@ describe('workflow policy', () => {
   it('every real workflow passes', () => {
     const dir = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
     const files = existsSync(dir) ? readdirSync(dir).filter((name) => /\.ya?ml$/.test(name)) : [];
+    expect(files.length).toBeGreaterThan(0);
     for (const name of files) {
       expect(checkWorkflow(readFileSync(join(dir, name), 'utf8'), name), name).toEqual([]);
     }

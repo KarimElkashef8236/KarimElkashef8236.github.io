@@ -60,6 +60,20 @@ describe('checkLinks', () => {
     expect(result.broken.map((b) => b.url)).toEqual(['#nowhere', '/about/#nobody']);
   });
 
+  it('a folder with no index page is broken, as it is on Pages', async () => {
+    const result = await checkLinks(
+      await dist({ ...clean, 'index.html': html('<a href="/img">x</a> <a href="/img/">y</a>') }),
+    );
+    expect(result.broken.map((b) => b.url)).toEqual(['/img', '/img/']);
+  });
+
+  it('only element ids and anchor names count as targets, not meta names', async () => {
+    const page =
+      '<head><meta name="description" content="x"></head><a name="old"></a><a href="#description">x</a> <a href="#old">y</a>';
+    const result = await checkLinks(await dist({ ...clean, 'index.html': html(page) }));
+    expect(result.broken.map((b) => b.url)).toEqual(['#description']);
+  });
+
   it('a broken srcset candidate or poster is caught', async () => {
     const result = await checkLinks(
       await dist({

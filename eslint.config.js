@@ -45,6 +45,9 @@ const SECURITY_SYNTAX = [
   ),
   ban(`MemberExpression[object.name='document'][property.name='write']`, WRITE_MESSAGE),
   ban(`MemberExpression[object.name='document'][property.value='write']`, WRITE_MESSAGE),
+  // reached through another object, as in window.document.write
+  ban(`MemberExpression[object.property.name='document'][property.name='write']`, WRITE_MESSAGE),
+  ban(`MemberExpression[object.property.name='document'][property.value='write']`, WRITE_MESSAGE),
   ban(`MemberExpression[object.property.name='ownerDocument'][property.name='write']`, WRITE_MESSAGE),
   ban(`Identifier[name='dangerouslySetInnerHTML']`, DANGEROUS_MESSAGE),
   ban(`JSXIdentifier[name='dangerouslySetInnerHTML']`, DANGEROUS_MESSAGE),

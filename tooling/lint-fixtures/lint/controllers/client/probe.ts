@@ -11,6 +11,8 @@ el.insertAdjacentHTML('beforeend', 'x'); // lint: no-restricted-syntax
 document.write('x'); // lint: no-restricted-syntax, @typescript-eslint/no-deprecated
 document['write']('x'); // lint: no-restricted-syntax, @typescript-eslint/no-deprecated
 el.ownerDocument.write('x'); // lint: no-restricted-syntax, @typescript-eslint/no-deprecated
+window.document.write('x'); // lint: no-restricted-syntax, @typescript-eslint/no-deprecated
+globalThis.document['write']('x'); // lint: no-restricted-syntax, @typescript-eslint/no-deprecated
 new DOMParser().parseFromString('x', 'text/html'); // lint: no-restricted-syntax
 eval('1'); // lint: no-eval
 setTimeout('1', 1); // lint: @typescript-eslint/no-implied-eval

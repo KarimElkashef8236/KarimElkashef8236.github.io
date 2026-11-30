@@ -2,7 +2,7 @@
 // file in dist, and #anchors at an id that exists. External URLs are only listed; checking them
 // over the network is a separate, manual run (--external) so CI never depends on other servers.
 // Usage: node tooling/check-links.ts dist [--external]
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { join, posix, relative, sep } from 'node:path';
 import { SITE_ORIGIN } from '../src/models/site.ts';
@@ -39,8 +39,11 @@ function urlsIn(html: string): string[] {
   return urls;
 }
 
+// fragment targets: any element's id, plus the old-style name on an <a>
 const idsIn = (html: string): Set<string> =>
-  new Set([...html.matchAll(/\s(?:id|name)="([^"]*)"/g)].map((m) => decode(m[1] ?? '')));
+  new Set(
+    [...html.matchAll(/\sid="([^"]*)"|<a\b[^>]*\sname="([^"]*)"/g)].map((m) => decode(m[1] ?? m[2] ?? '')),
+  );
 
 async function htmlPages(distDir: string): Promise<string[]> {
   const entries = await readdir(distDir, { recursive: true, withFileTypes: true });
@@ -57,7 +60,9 @@ function fileFor(distDir: string, sitePath: string): string | null {
   for (const candidate of candidates) {
     const normal = posix.normalize(candidate);
     if (normal.startsWith('..')) return null;
-    if (existsSync(join(distDir, ...normal.split('/'))) && !normal.endsWith('/')) return normal;
+    // a folder isn't a page: Pages only serves files
+    const stat = statSync(join(distDir, ...normal.split('/')), { throwIfNoEntry: false });
+    if (stat?.isFile() === true && !normal.endsWith('/')) return normal;
   }
   return null;
 }
