@@ -144,3 +144,54 @@ version.
   enhanced-resolve, commander and small helpers).
 - Alternatives: ESLint import plugins (eslint-plugin-boundaries plus eslint-plugin-import cover most
   of this as two more plugins with their own trees); madge (cycles only).
+
+## eslint 10.15.0 (dev)
+
+- What: the linter.
+- Why: it carries the layer and security bans in ADR-0006 and runs typescript-eslint's typed rules.
+- Optional: no.
+- License: MIT.
+- Security: no install scripts. `pnpm audit` clean, no GitHub advisories for 10.15.0. It's newer
+  than the 10.13 line on purpose: 10.13 depends on minimatch 10, which has a denial of service
+  advisory (GHSA-g3hv-75wg-m249) fixed only in minimatch 11.0.1. 10.15.0 depends on minimatch 11,
+  and the lockfile holds no other minimatch. Its optional peer jiti (for TypeScript config files)
+  isn't installed because the config is plain JavaScript.
+- Size: 80 packages, about 3 MB unpacked, 30 direct dependencies.
+- Alternatives: Biome or oxlint (native binaries, and the bans here are AST selectors written for
+  ESLint's `no-restricted-syntax`).
+
+## @eslint/js 10.0.1 (dev)
+
+- What: ESLint's recommended rules as a flat config object.
+- Why: the baseline rule set every file gets.
+- Optional: yes, the same rules could be listed by hand, but this keeps them in step with ESLint.
+- License: MIT.
+- Security: no install scripts, no dependencies (eslint is a peer). `pnpm audit` clean, no GitHub
+  advisories for 10.0.1.
+- Size: 1 package, about 16 kB unpacked.
+- Alternatives: listing the recommended rules by hand.
+
+## typescript-eslint 8.73.0 (dev)
+
+- What: the TypeScript parser and rules for ESLint.
+- Why: typed rules (`strictTypeChecked`), separate type imports, exhaustive switches and the typed
+  version of `no-implied-eval`.
+- Optional: no.
+- License: MIT.
+- Security: no install scripts. `pnpm audit` clean, no GitHub advisories for 8.73.0. Like eslint,
+  it moved to minimatch 11 (same advisory as above). Its TypeScript peer range ends below 6.1, which
+  is one reason TypeScript stays at 6.0.3.
+- Size: 98 packages counting its eslint and typescript peers, 4 direct dependencies (parser,
+  plugin, utils and typescript-estree), about 43 kB unpacked for the wrapper.
+- Alternatives: none for typed linting of TypeScript in ESLint.
+
+## globals 17.13.0 (dev)
+
+- What: lists of global names per environment.
+- Why: the plain JavaScript config files get Node's globals.
+- Optional: yes, but listing globals by hand drifts.
+- License: MIT.
+- Security: data only, no install scripts, no dependencies. `pnpm audit` clean, no GitHub
+  advisories for 17.13.0.
+- Size: 1 package, about 257 kB unpacked.
+- Alternatives: declaring the handful of globals by hand.

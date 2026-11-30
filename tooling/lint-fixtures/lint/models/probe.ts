@@ -1,0 +1,50 @@
+// Lint probe for src/models. Each line marked "lint:" has to raise exactly the rules listed
+// (with xN for repeats), and no other line may raise anything. See lint-rules.test.ts.
+import 'node:fs'; // lint: no-restricted-imports
+import 'fs'; // lint: no-restricted-imports
+import '../views/page.tsx'; // lint: no-restricted-imports
+import '../controllers/site/routes.ts'; // lint: no-restricted-imports
+import '../platform/files.ts'; // lint: no-restricted-imports
+import { Shape } from './shape.ts'; // lint: @typescript-eslint/consistent-type-imports
+
+declare const el: Element;
+declare const sinks: {
+  createContextualFragment(html: string): void;
+  setHTMLUnsafe(html: string): void;
+  parseHTMLUnsafe(html: string): void;
+  parseFromString(html: string, type: string): void;
+  srcdoc: string;
+  writeln(html: string): void;
+  ownerDocument: { write(html: string): void };
+};
+
+export const globals = [document, window, navigator, location, self, process, Buffer, fetch]; // lint: no-restricted-globals x8
+
+el.innerHTML = 'x'; // lint: no-restricted-syntax
+el['outerHTML'] = 'x'; // lint: no-restricted-syntax
+el[`insertAdjacentHTML`]('beforeend', 'x'); // lint: no-restricted-syntax
+sinks.createContextualFragment('x'); // lint: no-restricted-syntax
+sinks.setHTMLUnsafe('x'); // lint: no-restricted-syntax
+sinks.parseHTMLUnsafe('x'); // lint: no-restricted-syntax
+sinks.parseFromString('x', 'text/html'); // lint: no-restricted-syntax
+sinks.srcdoc = 'x'; // lint: no-restricted-syntax
+sinks.writeln('x'); // lint: no-restricted-syntax
+sinks.ownerDocument.write('x'); // lint: no-restricted-syntax
+export const props = { dangerouslySetInnerHTML: 'x' }; // lint: no-restricted-syntax
+
+eval('1'); // lint: no-eval
+export const made = new Function('return 1'); // lint: no-new-func, @typescript-eslint/no-implied-eval
+setTimeout('1', 1); // lint: @typescript-eslint/no-implied-eval
+export const link = 'javascript:void(0)'; // lint: no-script-url
+console.log('x'); // lint: no-console
+console.warn('allowed');
+
+export function area(shape: Shape): number {
+  switch (
+    shape // lint: @typescript-eslint/switch-exhaustiveness-check
+  ) {
+    case 'square':
+      return 1;
+  }
+  return 0;
+}
