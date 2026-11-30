@@ -70,7 +70,9 @@ CSP, `X-Frame-Options`, `Referrer-Policy`, `X-Content-Type-Options`, `Permission
 - Any future need for inline code, a third-party host or a framed embed is a visible change to
   this policy and to its test, not something that slips in.
 - Trusted Types only protect browsers that enforce them from a meta tag. The e2e suite tries a
-  string HTML sink in each engine and skips only where an engine has no Trusted Types at all;
-  Chromium and WebKit both enforce it from the meta tag.
+  string HTML sink in each engine and skips only where an engine has no Trusted Types at all.
+  Chromium, Firefox and WebKit all enforce it from the meta tag: in the first full CI run
+  (2026-11-30, Playwright 1.64.1's browser builds) the test ran and passed in all three, with none
+  skipped. An older browser without Trusted Types still has the CSP and the lint bans (ADR-0006).
 - If the site ever moves to a host that can send headers, the same policy moves to a header and
   gains `frame-ancestors 'none'` and reporting.

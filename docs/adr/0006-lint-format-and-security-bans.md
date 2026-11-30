@@ -32,7 +32,7 @@ Everywhere in `src`:
   attribute, an object key or a string.
 - A key built at runtime (`el['inner' + 'HTML']`, or `setAttribute` with a computed name) can't
   be seen by a syntax rule. The backstop for those is the Content Security Policy and Trusted
-  Types (ADR-0008): in Chromium and WebKit any string assigned to an HTML sink throws.
+  Types (ADR-0008): in Chromium, Firefox and WebKit any string assigned to an HTML sink throws.
 - `no-eval`, `no-new-func`, `@typescript-eslint/no-implied-eval` and `no-script-url`.
 - `no-console`, except `warn` and `error`.
 - Type imports are separate statements (`consistent-type-imports`), which is what lets
