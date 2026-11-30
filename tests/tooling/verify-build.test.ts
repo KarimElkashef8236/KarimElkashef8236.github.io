@@ -1,0 +1,298 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { SITE_CSP } from '../../src/controllers/site/csp.ts';
+import { HOSTILE_SVGS, LOCAL_PATHS, SCRIPT_URL, SOURCE_MAP_COMMENT } from '../support/tripwires.ts';
+import { verifyBuild, type MachineDetails } from '../../tooling/verify-build.ts';
+
+const dirs: string[] = [];
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+const sri = (text: string | Buffer): string => `sha384-${createHash('sha384').update(text).digest('base64')}`;
+
+const JS = 'document.documentElement.dataset.js="on";';
+const CSS = 'p{margin:0}';
+const SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16"/></svg>\n';
+
+interface PageParts {
+  readonly csp?: string;
+  readonly headStart?: string;
+  readonly head?: string;
+  readonly body?: string;
+  readonly doctype?: string;
+  readonly script?: string;
+  readonly stylesheet?: string;
+}
+
+const page = (parts: PageParts = {}): string =>
+  [
+    parts.doctype ?? '<!doctype html>',
+    '\n<html lang="en"><head>',
+    parts.headStart ??
+      `<meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="${parts.csp ?? SITE_CSP}"/><meta name="referrer" content="no-referrer"/>`,
+    '<title>Test</title>',
+    parts.stylesheet ?? `<link rel="stylesheet" href="/assets/site-a1.css" integrity="${sri(CSS)}"/>`,
+    parts.script ?? `<script type="module" src="/assets/app-b2.js" integrity="${sri(JS)}"></script>`,
+    parts.head ?? '',
+    '</head><body><main><h1>Test</h1>',
+    parts.body ?? '<p>Hello <a href="https://example.com/" rel="noopener noreferrer">there</a>.</p>',
+    '</main></body></html>\n',
+  ].join('');
+
+// a dist that passes every check; each test then breaks one thing
+async function dist(files: Record<string, string | Buffer> = {}): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'dist-'));
+  dirs.push(dir);
+  const all: Record<string, string | Buffer> = {
+    'index.html': page(),
+    '404.html': page({ body: '<p>Not here. <a href="/">Home</a></p>' }),
+    'assets/app-b2.js': JS,
+    'assets/site-a1.css': CSS,
+    'favicon.svg': SVG,
+    ...files,
+  };
+  for (const [path, contents] of Object.entries(all)) {
+    await mkdir(dirname(join(dir, path)), { recursive: true });
+    await writeFile(join(dir, path), contents);
+  }
+  return dir;
+}
+
+const machine: MachineDetails = {
+  hostname: 'buildbox7',
+  username: 'builder',
+  homedir: ['', 'srv', 'builder'].join('/'),
+  cwd: ['', 'srv', 'work', 'portfolio'].join('/'),
+};
+const check = async (dir: string): Promise<string> => (await verifyBuild(dir, { machine })).join('\n');
+
+describe('verifyBuild', () => {
+  it('passes a clean dist', async () => {
+    expect(await verifyBuild(await dist(), { machine })).toEqual([]);
+  });
+
+  describe('files', () => {
+    it.each([
+      ['a source map', 'assets/app-b2.js.map', '{}', 'not an allowed file type'],
+      ['a dotfile', '.env', 'x=1', 'dotfile'],
+      ['the bundler manifest', '.vite/manifest.json', '{}', 'dotfile'],
+      ['an unknown file type', 'notes.ts', 'x', 'not an allowed file type'],
+      ['an empty file', 'robots.txt', '', 'empty'],
+    ])('%s fails', async (_name, path, contents, problem) => {
+      expect(await check(await dist({ [path]: contents }))).toContain(problem);
+    });
+
+    it('an unreferenced script fails', async () => {
+      expect(await check(await dist({ 'assets/lazy-c3.js': 'x()' }))).toContain(
+        'assets/lazy-c3.js: no page loads it',
+      );
+    });
+
+    it('a script that imports another file fails', async () => {
+      const js = 'import("./lazy-c3.js").then(m=>m.go());';
+      const files = { 'assets/app-b2.js': js, 'index.html': page({ script: scriptTag(js) }) };
+      expect(await check(await dist({ ...files, '404.html': page({ script: scriptTag(js) }) }))).toContain(
+        'imports another file',
+      );
+    });
+  });
+
+  describe('html', () => {
+    it.each([
+      ['an inline script', { body: '<script>go()</script>' }, 'inline <script>'],
+      ['a style element', { body: '<style>p{}</style>' }, '<style>'],
+      ['a style attribute', { body: '<p style="color:red">x</p>' }, 'style attribute'],
+      ['an event attribute', { body: '<p onclick="go()">x</p>' }, 'event handler attribute'],
+      ['a script URL', { body: `<a href="${SCRIPT_URL}">x</a>` }, 'javascript: URL'],
+      ['a CSP that differs', { csp: "default-src 'self'" }, 'CSP'],
+      [
+        'a CSP that is not second',
+        {
+          headStart: `<meta charset="utf-8"/><meta name="referrer" content="no-referrer"/><meta http-equiv="Content-Security-Policy" content="${SITE_CSP}"/>`,
+        },
+        'CSP',
+      ],
+      [
+        'charset that is not first',
+        {
+          headStart: `<meta http-equiv="Content-Security-Policy" content="${SITE_CSP}"/><meta charset="utf-8"/><meta name="referrer" content="no-referrer"/>`,
+        },
+        'charset',
+      ],
+      [
+        'no referrer policy',
+        {
+          headStart: `<meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="${SITE_CSP}"/>`,
+        },
+        'referrer',
+      ],
+      ['a missing doctype', { doctype: '' }, 'doctype'],
+      ['an HTML comment', { body: '<!-- built by me -->' }, 'HTML comment'],
+      ['a generator tag', { head: '<meta name="generator" content="x"/>' }, 'generator'],
+      [
+        'an external link without rel',
+        { body: '<a href="https://example.com/">x</a>' },
+        'noopener noreferrer',
+      ],
+      [
+        'an external link with only noopener',
+        { body: '<a href="https://example.com/" rel="noopener">x</a>' },
+        'noopener noreferrer',
+      ],
+      [
+        'a protocol-relative link without rel',
+        { body: '<a href="//example.com/">x</a>' },
+        'noopener noreferrer',
+      ],
+      [
+        'a script without integrity',
+        { script: '<script type="module" src="/assets/app-b2.js"></script>' },
+        'integrity',
+      ],
+      [
+        'a script with the wrong integrity',
+        { script: `<script type="module" src="/assets/app-b2.js" integrity="${sri('other')}"></script>` },
+        'integrity',
+      ],
+      [
+        'a stylesheet without integrity',
+        { stylesheet: '<link rel="stylesheet" href="/assets/site-a1.css"/>' },
+        'integrity',
+      ],
+      [
+        'three stylesheets',
+        {
+          head: `<link rel="stylesheet" href="/assets/site-a1.css" integrity="${sri(CSS)}"/><link rel="stylesheet" href="/assets/site-a1.css" integrity="${sri(CSS)}"/>`,
+        },
+        'stylesheets',
+      ],
+      ['a build timestamp', { body: '<p>Built 2026-11-30T12:34:56Z</p>' }, 'timestamp'],
+      ['an email address', { body: `<p>${['someone', 'example.com'].join('@')}</p>` }, 'email address'],
+    ])('%s fails', async (_name, parts: PageParts, problem) => {
+      expect(await check(await dist({ 'index.html': page(parts) }))).toContain(problem);
+    });
+
+    it('an internal link needs no rel', async () => {
+      expect(
+        await check(
+          await dist({
+            'index.html': page({ body: '<a href="https://karimelkashef8236.github.io/x/">x</a>' }),
+          }),
+        ),
+      ).toBe('');
+    });
+  });
+
+  describe('privacy', () => {
+    it.each(Object.entries(LOCAL_PATHS))('a %s fails, without echoing it', async (_kind, path) => {
+      const found = await check(await dist({ 'index.html': page({ body: `<p>${path}</p>` }) }));
+      expect(found).toContain('index.html: ');
+      expect(found).toContain('local path');
+      expect(found).not.toContain(path);
+    });
+
+    it('a local path in a stylesheet or script fails too', async () => {
+      const path = LOCAL_PATHS['unix home'] ?? '';
+      const css = `p{background:url(${path}/x.png)}`;
+      expect(
+        await check(
+          await dist({
+            'assets/site-a1.css': css,
+            'index.html': page({ stylesheet: linkTag(css) }),
+            '404.html': page({ stylesheet: linkTag(css) }),
+          }),
+        ),
+      ).toContain('assets/site-a1.css: ');
+    });
+
+    it.each([
+      ['host name', 'Built on BUILDBOX7 today'],
+      ['user name', `files in ${['', 'x', 'builder', 'y'].join('/')}`],
+      ['home folder', `${machine.homedir}/site`],
+      ['working folder', machine.cwd.replaceAll('/', String.fromCodePoint(0x5c))],
+    ])("this machine's %s fails, without echoing it", async (kind, text) => {
+      const found = await check(await dist({ 'index.html': page({ body: `<p>${text}</p>` }) }));
+      expect(found).toContain(`this machine's ${kind}`);
+      expect(found).not.toContain(text);
+    });
+
+    it('the user name on its own, as an ordinary word, is fine', async () => {
+      expect(await check(await dist({ 'index.html': page({ body: '<p>A builder of things.</p>' }) }))).toBe(
+        '',
+      );
+    });
+  });
+
+  describe('scripts', () => {
+    it.each([
+      ['localhost', 'fetch("http://localhost:3000")'],
+      ['127.0.0.1', 'fetch("http://127.0.0.1:3000")'],
+      ['eval(', 'eval("1")'],
+      ['source map', `x();\n${SOURCE_MAP_COMMENT}`],
+    ])('%s in a script fails', async (problem, js) => {
+      const files = { 'assets/app-b2.js': js, 'index.html': page({ script: scriptTag(js) }) };
+      expect(await check(await dist({ ...files, '404.html': page({ script: scriptTag(js) }) }))).toContain(
+        problem,
+      );
+    });
+  });
+
+  describe('svg', () => {
+    it.each([
+      ['a script', '<script>'],
+      ['an event attribute', 'event handler'],
+      ['an external reference', 'external reference'],
+      ['a comment', 'comment'],
+      ['metadata', 'metadata'],
+      ['an editor namespace', 'namespace'],
+    ])('%s fails', async (name, problem) => {
+      expect(await check(await dist({ 'favicon.svg': HOSTILE_SVGS[name] ?? '' }))).toContain(problem);
+    });
+
+    it('every hostile SVG fixture is covered', () => {
+      expect(Object.keys(HOSTILE_SVGS)).toHaveLength(6);
+    });
+  });
+
+  describe('budgets', () => {
+    it('a script over the gzip budget fails', async () => {
+      const js = `var x="${randomBytes(24_000).toString('base64')}";`;
+      const files = { 'assets/app-b2.js': js, 'index.html': page({ script: scriptTag(js) }) };
+      expect(await check(await dist({ ...files, '404.html': page({ script: scriptTag(js) }) }))).toContain(
+        'JS budget',
+      );
+    });
+
+    it('a page over the HTML budget fails', async () => {
+      expect(
+        await check(await dist({ 'index.html': page({ body: `<p>${'word '.repeat(7000)}</p>` }) })),
+      ).toContain('HTML budget');
+    });
+
+    it('a file over the per-file budget fails', async () => {
+      const found = await verifyBuild(await dist({ 'big.png': Buffer.alloc(2048, 1) }), {
+        machine,
+        budgets: { fileBytes: 1024 },
+      });
+      expect(found.join('\n')).toContain('big.png: over the per-file budget');
+    });
+
+    it('a dist over the total budget fails', async () => {
+      const found = await verifyBuild(await dist(), { machine, budgets: { distBytes: 100 } });
+      expect(found.join('\n')).toContain('total budget');
+    });
+  });
+});
+
+function scriptTag(js: string): string {
+  return `<script type="module" src="/assets/app-b2.js" integrity="${sri(js)}"></script>`;
+}
+
+function linkTag(css: string): string {
+  return `<link rel="stylesheet" href="/assets/site-a1.css" integrity="${sri(css)}"/>`;
+}

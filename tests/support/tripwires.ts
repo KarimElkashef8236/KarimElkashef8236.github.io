@@ -1,6 +1,7 @@
 // Test inputs that have to look like the things the checks catch: banned dashes, local paths,
 // credentials in URLs, file URLs and source map comments. They're assembled at run time from
-// parts so no tracked file holds one literally. Keep every such fixture in this file.
+// parts so no tracked file holds one literally, not even in a comment. Keep every such fixture
+// in this file.
 
 export const char = (codePoint: number): string => String.fromCodePoint(codePoint);
 
@@ -14,12 +15,42 @@ export const MIXED_CASE_SCRIPT_URL = ['JaVaScRiPt', 'alert(1)'].join(':');
 export const DATA_HTML_URL = ['data', 'text/html,<b>x</b>'].join(':');
 
 const BACKSLASH = char(0x5c);
+const SLASH = '/';
 
-// a Windows drive path, like the one in C:\x
+// drive letter, colon, backslash, folder
 export const DRIVE_PATH = ['C:', 'x'].join(BACKSLASH);
 export const windowsPath = (...parts: string[]): string => parts.join(BACKSLASH);
 
-// https://u:pw@example.com
+// local folders as build tools tend to leak them, in every slash style
+export const LOCAL_PATHS: Readonly<Record<string, string>> = {
+  'drive path': windowsPath('C:', 'Users', 'someone', 'site'),
+  'drive path, forward slashes': ['D:', 'work', 'site'].join(SLASH),
+  'unix home': ['', 'home', 'someone', 'site'].join(SLASH),
+  'mac home': ['', 'Users', 'someone', 'site'].join(SLASH),
+  'shell drive mount': ['', 'c', 'Users', 'someone'].join(SLASH),
+  'wsl mount': ['', 'mnt', 'c', 'work'].join(SLASH),
+  'network share': BACKSLASH.repeat(2) + windowsPath('server', 'share'),
+  'profile variable': ['%', 'USERPROFILE', '%'].join(''),
+  'app data folder': ['App', 'Data'].join('') + BACKSLASH + 'x',
+  'file url': ['file', ':', SLASH.repeat(3), 'srv', SLASH, 'x'].join(''),
+  'percent encoded drive path': ['C', '%3A', '%5C', 'Users'].join(''),
+};
+
+export const SOURCE_MAP_COMMENT = ['//# source', 'MappingURL=app.js.map'].join('');
+
+// SVG files carrying what an SVG must never ship: active content, outside references, metadata
+const svg = (attributes: string, inner: string): string =>
+  ['<', 'svg xmlns="http://www.w3.org/2000/svg"', attributes, '>', inner, '</', 'svg>'].join('');
+export const HOSTILE_SVGS: Readonly<Record<string, string>> = {
+  'a script': svg('', ['<', 'script>go()</', 'script>'].join('')),
+  'an event attribute': svg([' on', 'load="go()"'].join(''), ''),
+  'an external reference': svg('', ['<', 'image href="https://example.com/x.png"/>'].join('')),
+  'a comment': svg('', ['<', '!-- made in x --', '>'].join('')),
+  metadata: svg('', ['<', 'metadata>x</', 'metadata>'].join('')),
+  'an editor namespace': svg(' xmlns:inkscape="https://example.com/ns"', ''),
+};
+
+// an https URL with a user name and password before the host
 export const CREDENTIALS_URL = ['https://u', 'pw@example.com'].join(':');
-// https://user@example.com
+// an https URL with a user name before the host
 export const USER_URL = ['https://user', 'example.com'].join(char(0x40));

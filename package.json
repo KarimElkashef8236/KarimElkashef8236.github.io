@@ -8,16 +8,20 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.pure.json && tsc -p tsconfig.client.json && tsc -p tsconfig.node.json",
+    "lint": "eslint . --max-warnings 0 && depcruise src --config .dependency-cruiser.cjs",
+    "format": "node tooling/format.ts --write",
+    "format:check": "node tooling/format.ts",
+    "test": "vitest run",
+    "tokens": "node tooling/design-values.ts",
     "build": "pnpm build:client && pnpm build:site",
     "build:client": "vite build",
     "build:site": "tsc -p tsconfig.site.json && node .build/site/main.js",
-    "lint": "eslint . --max-warnings 0 && depcruise src --config .dependency-cruiser.cjs",
-    "test": "vitest run",
-    "tokens": "node tooling/design-values.ts",
-    "format": "node tooling/format.ts --write",
-    "format:check": "node tooling/format.ts",
-    "check:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
-    "check": "pnpm check:fast"
+    "verify:build": "node tooling/verify-build.ts dist",
+    "validate:html": "html-validate \"dist/**/*.html\"",
+    "links": "node tooling/check-links.ts dist",
+    "links:external": "node tooling/check-links.ts dist --external",
+    "check:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm verify:build",
+    "check": "pnpm check:fast && pnpm validate:html && pnpm links"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
