@@ -35,9 +35,9 @@ test.describe('the site', () => {
     await expect(page.locator('h1')).toHaveText(site.name);
   });
 
-  test('keyboard focus is visible on links', async ({ page }) => {
+  test('keyboard focus is visible on links', async ({ page, browserName }) => {
     await page.goto('/');
-    await tabToFirstLink(page);
+    await tabToFirstLink(page, browserName);
     await expect(page.locator(':focus')).toHaveText('GitHub');
     const outline = await focusOutline(page);
     expect(outline.visible).toBe(true);

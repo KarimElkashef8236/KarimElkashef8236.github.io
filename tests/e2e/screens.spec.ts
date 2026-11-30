@@ -46,10 +46,10 @@ for (const { path, h1 } of PAGES) {
       });
     }
 
-    test(`${path} shows a focus outline (${colorScheme})`, async ({ page }) => {
+    test(`${path} shows a focus outline (${colorScheme})`, async ({ page, browserName }) => {
       await page.emulateMedia({ colorScheme });
       await page.goto(path);
-      await tabToFirstLink(page);
+      await tabToFirstLink(page, browserName);
       const outline = await focusOutline(page);
       expect(outline.visible).toBe(true);
       expect(outline.style).not.toBe('none');

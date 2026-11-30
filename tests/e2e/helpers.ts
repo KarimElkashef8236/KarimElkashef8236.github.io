@@ -63,12 +63,15 @@ export async function watchProblems(page: Page): Promise<() => Promise<string[]>
 }
 
 // Moves focus to the first link with the keyboard. WebKit leaves links out of the Tab order by
-// default (Safari's "press Tab to highlight each item" setting), so there the link is focused
-// directly; WebKit still treats that as :focus-visible, which is the style under test.
-export async function tabToFirstLink(page: Page): Promise<void> {
+// default (Safari's "press Tab to highlight each item" setting), so only there is the link focused
+// directly; WebKit still treats that as :focus-visible, which is the style under test. In every
+// other engine Tab itself has to land on the link.
+export async function tabToFirstLink(page: Page, browserName: string): Promise<void> {
   await page.keyboard.press('Tab');
   const onLink = await page.evaluate(() => document.activeElement?.tagName === 'A');
-  if (!onLink) await page.locator('main a').first().focus();
+  if (onLink) return;
+  if (browserName !== 'webkit') throw new Error(`Tab didn't move focus to a link in ${browserName}`);
+  await page.locator('main a').first().focus();
 }
 
 // the focused element's outline, and whether the :focus-visible rule applies to it
