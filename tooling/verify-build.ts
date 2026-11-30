@@ -100,9 +100,14 @@ const startsWithScriptScheme = (value: string): boolean =>
     .toLowerCase()
     .startsWith('javascript:');
 
-// the whole value, and each part of a list value (srcset, an animation's values, and so on)
-const isScriptUrl = (value: string): boolean =>
-  [value, ...value.split(/[,;]/)].some((part) => startsWithScriptScheme(part.trim()));
+// attributes whose value is a list (srcset candidates, ping URLs, an animation's values), where
+// each part can be a URL of its own. Every other attribute is checked as one value, so prose
+// with commas and colons in an alt, a title or a description isn't read as a list.
+const LIST_ATTRIBUTES = new Set(['srcset', 'imagesrcset', 'ping', 'values', 'from', 'to', 'by']);
+const isScriptUrl = (name: string, value: string): boolean =>
+  [value, ...(LIST_ATTRIBUTES.has(name) ? [...value.split(/[,;]/), ...value.split(/\s+/)] : [])].some(
+    (part) => startsWithScriptScheme(part.trim()),
+  );
 
 function tags(html: string, from = 0, to = html.length): Tag[] {
   const found: Tag[] = [];
@@ -307,7 +312,8 @@ function checkHtml(
     );
   }
   // raw backstops for what the tag parser reads, in case a tag slips past it some other way
-  if (/<[^>]*[\s/"']on[a-z]+\s*=/i.test(html)) report(file, 'has an event handler attribute');
+  // [^<>] keeps this linear: [^>] would rescan to the end from every "<" in a file without ">"
+  if (/<[^<>]*[\s/"']on[a-z]+\s*=/i.test(html)) report(file, 'has an event handler attribute');
   if (/<script\b(?![^>]*\ssrc\s*=)[^>]*>/i.test(html)) report(file, 'has an inline <script>');
 
   const headStart = html.indexOf('<head>');
@@ -354,7 +360,7 @@ function checkHtml(
     for (const [name, value] of tag.attrs) {
       if (name === 'style') report(file, `<${tag.name}> has a style attribute`);
       if (/^on[a-z]+$/.test(name)) report(file, `<${tag.name}> has an event handler attribute (${name})`);
-      if (typeof value === 'string' && isScriptUrl(value)) report(file, 'has a javascript: URL');
+      if (typeof value === 'string' && isScriptUrl(name, value)) report(file, 'has a javascript: URL');
     }
     if (tag.name === 'script') {
       const src = attr(tag, 'src');
@@ -439,32 +445,48 @@ function checkIntegrity(
   return target;
 }
 
-// elements an SVG image never needs and that can run code, embed documents or change attributes
-// later, matched by local name in any namespace
-const BANNED_SVG_ELEMENTS = new Set([
-  'script', 'foreignobject', 'iframe', 'embed', 'object', 'handler', 'listener', 'audio', 'video',
-  'set', 'animate', 'animatemotion', 'animatetransform', 'metadata',
+// The elements an icon or a simple illustration needs, by local name in any namespace. Anything
+// else (script, embedded documents, animation, filters that load images, metadata) fails until
+// it's reviewed and added here.
+const SVG_ELEMENTS = new Set([
+  'svg', 'g', 'defs', 'symbol', 'use', 'title', 'desc', 'path', 'rect', 'circle', 'ellipse', 'line',
+  'polyline', 'polygon', 'text', 'tspan', 'lineargradient', 'radialgradient', 'stop', 'clippath',
+  'mask', 'pattern', 'marker',
 ]); // prettier-ignore
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink';
 
+// Every pattern here is linear: no [^x]* that has to find a closing x, which would rescan to the
+// end of the file from every start in a file that never closes it.
 function checkSvg(file: string, svg: string, report: (file: string, problem: string) => void): void {
   if (svg.includes('<!--')) report(file, 'has a comment');
   if (/<!(DOCTYPE|ENTITY)/i.test(svg)) report(file, 'has a DTD (DOCTYPE or ENTITY)');
   if (/@import/i.test(svg)) report(file, 'has an @import');
   if (/javascript\s*:/i.test(svg)) report(file, 'has a javascript: URL');
   if (/\son[a-z]+\s*=/i.test(svg)) report(file, 'has an event handler attribute');
+  // character references and CSS escapes could hide anything the other checks look for
+  if (/&[#A-Za-z]/.test(svg)) report(file, 'has a character reference');
+  if (svg.includes(BACKSLASH)) report(file, 'has a backslash (a CSS escape could hide a URL)');
+  if (/\sstyle\s*=/i.test(svg)) report(file, 'has a style attribute');
+  if (/\ssrc\s*=/i.test(svg)) report(file, 'has a src attribute');
+  if (/image-set\s*\(/i.test(svg)) report(file, 'has an image-set()');
   for (const match of svg.matchAll(/<\s*(?:[A-Za-z_][\w.-]*:)?([A-Za-z_][\w.-]*)/g)) {
     const local = (match[1] ?? '').toLowerCase();
-    if (BANNED_SVG_ELEMENTS.has(local)) report(file, `has a <${local}> element`);
+    if (!SVG_ELEMENTS.has(local)) report(file, `has a <${local}> element, which isn't on the allowed list`);
   }
-  for (const match of svg.matchAll(/\sxmlns:([^\s=]+)\s*=/g)) {
+  for (const match of svg.matchAll(/\sxmlns\s*=\s*(\S*)/g)) {
+    if (!(match[1] ?? '').startsWith(`"${SVG_NAMESPACE}"`)) report(file, 'has a namespace other than SVG');
+  }
+  for (const match of svg.matchAll(/\sxmlns:([^\s=]+)\s*=\s*(\S*)/g)) {
     if (match[1] !== 'xlink') report(file, `has an editor namespace (${match[1] ?? ''})`);
+    else if (!(match[2] ?? '').startsWith(`"${XLINK_NAMESPACE}"`))
+      report(file, 'has a wrong xlink namespace');
   }
-  // character references inside markup could hide any of the above
-  if (/<[^>]*&[#A-Za-z]/.test(svg)) report(file, 'has a character reference inside a tag');
   for (const match of svg.matchAll(/\s(?:[\w-]+:)?href\s*=\s*(["']?)/gi)) {
     if (match[1] !== '"') report(file, "has an href that isn't double-quoted");
   }
-  for (const match of svg.matchAll(/\s(?:[\w-]+:)?href\s*=\s*"([^"]*)"|url\(\s*['"]?([^'")]*)/gi)) {
+  // the closing quote is optional, so a value that never closes is still read, in one pass
+  for (const match of svg.matchAll(/\s(?:[\w-]+:)?href\s*=\s*"([^"]*)"?|url\(\s*['"]?([^'")]*)/gi)) {
     const value = (match[1] ?? match[2] ?? '').trim();
     if (!value.startsWith('#')) report(file, 'has an external reference');
   }

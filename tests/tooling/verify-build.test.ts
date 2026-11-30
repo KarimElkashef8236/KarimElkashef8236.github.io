@@ -297,12 +297,43 @@ describe('verifyBuild', () => {
       ['a namespaced script', '<script>'],
       ['a single-quoted encoded href', "isn't double-quoted"],
       ['an imported stylesheet', '@import'],
+      ['a character reference in text', 'character reference'],
+      ['a style element', '<style>'],
+      ['a style attribute', 'style attribute'],
+      ['a src attribute', 'src attribute'],
+      ['an image set', 'image-set'],
+      ['a CSS escape', 'backslash'],
+      ['another default namespace', 'namespace'],
+      ['a wrong xlink namespace', 'xlink namespace'],
+      ['an element off the list', '<feimage>'],
     ])('%s fails', async (name, problem) => {
       expect(await check(await dist({ 'favicon.svg': HOSTILE_SVGS[name] ?? '' }))).toContain(problem);
     });
 
     it('every hostile SVG fixture is covered', () => {
-      expect(Object.keys(HOSTILE_SVGS)).toHaveLength(13);
+      expect(Object.keys(HOSTILE_SVGS)).toHaveLength(22);
+    });
+
+    it('a plain icon with shapes, a gradient and a local reference passes', async () => {
+      const icon =
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 16 16">' +
+        '<title>Icon</title><defs><linearGradient id="g"><stop offset="0" stop-color="#000"/></linearGradient></defs>' +
+        '<g><path d="M0 0h16v16H0z" fill="url(#g)"/><circle cx="8" cy="8" r="4"/><use href="#g"/></g></svg>\n';
+      expect(await check(await dist({ 'favicon.svg': icon }))).toBe('');
+    });
+  });
+
+  describe('speed', () => {
+    it('a file full of unclosed tags is still checked quickly', async () => {
+      const flood = '<'.repeat(100_000);
+      const files = {
+        'favicon.svg': `<svg xmlns="http://www.w3.org/2000/svg">${flood}</svg>`,
+        'index.html': page({ body: `<p>${flood}</p>` }),
+      };
+      const dir = await dist(files);
+      const started = performance.now();
+      await check(dir);
+      expect(performance.now() - started).toBeLessThan(2000);
     });
   });
 
@@ -315,6 +346,20 @@ describe('verifyBuild', () => {
     it('a script URL inside a list value fails', async () => {
       const body = `<img src="/favicon.svg" srcset="/favicon.svg 1x, ${SCRIPT_URL} 2x" alt=""/>`;
       expect(await check(await dist({ 'index.html': page({ body }) }))).toContain('javascript: URL');
+    });
+
+    it('a script URL among ping URLs fails', async () => {
+      const body = `<a href="/" ping="/count ${SCRIPT_URL}">x</a>`;
+      expect(await check(await dist({ 'index.html': page({ body }) }))).toContain('javascript: URL');
+    });
+
+    it('prose with commas, semicolons and colons in a description, alt or title passes', async () => {
+      const prose = 'Languages: TypeScript, JavaScript: daily; Python: sometimes';
+      const parts = {
+        head: `<meta name="description" content="${prose}"/>`,
+        body: `<img src="/favicon.svg" alt="${prose}" title="${prose}"/>`,
+      };
+      expect(await check(await dist({ 'index.html': page(parts) }))).toBe('');
     });
 
     it("a named reference the check can't decode fails", async () => {

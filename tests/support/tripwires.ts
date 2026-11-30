@@ -69,6 +69,15 @@ export const HOSTILE_SVGS: Readonly<Record<string, string>> = {
   ),
   'a single-quoted encoded href': svg('', ['<', "a href='&#x6a;avascript:go()'/>"].join('')),
   'an imported stylesheet': svg('', ['<', 'style>@import url(x.css);</', 'style>'].join('')),
+  'a character reference in text': svg('', ['<', 'title>a ', '&', 'amp; b</', 'title>'].join('')),
+  'a style element': svg('', ['<', 'style>rect{fill:red}</', 'style>'].join('')),
+  'a style attribute': svg('', ['<', 'rect st', 'yle="fill:red"/>'].join('')),
+  'a src attribute': svg('', ['<', 'rect s', 'rc="x.png"/>'].join('')),
+  'an image set': svg('', ['<', 'rect fill="image', '-set(x.png 1x)"/>'].join('')),
+  'a CSS escape': svg('', ['<', 'rect fill="u', char(0x5c), '72 l(x.png)"/>'].join('')),
+  'another default namespace': ['<', 'svg xmlns="http://www.w3.org/1999/', 'xhtml">', '</', 'svg>'].join(''),
+  'a wrong xlink namespace': svg(' xmlns:xlink="https://example.com/ns"', ''),
+  'an element off the list': svg('', ['<', 'feImage/>'].join('')),
 };
 
 // script URLs hidden behind character references or inside list values
