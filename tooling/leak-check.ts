@@ -58,7 +58,12 @@ export function findLeaks(text: string, source: string, options: { readonly dist
   return leaks;
 }
 
-function run(command: string, args: readonly string[], input?: string): Promise<string> {
+// A child can exit without reading its input (git log never reads stdin). Writing to it then
+// breaks the pipe: EPIPE on Linux, EOF on Windows. That's fine here; the exit status still
+// decides whether the command worked.
+const BROKEN_PIPE = new Set(['EPIPE', 'EOF']);
+
+export function run(command: string, args: readonly string[], input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = execFile(
       command,
@@ -69,7 +74,13 @@ function run(command: string, args: readonly string[], input?: string): Promise<
         else resolve(stdout);
       },
     );
-    child.stdin?.end(input ?? '');
+    child.stdin?.on('error', (error: NodeJS.ErrnoException) => {
+      if (!BROKEN_PIPE.has(error.code ?? '')) {
+        reject(new Error(`${command} ${args[0] ?? ''} failed to take its input`, { cause: error }));
+      }
+    });
+    if (input === undefined) child.stdin?.end();
+    else child.stdin?.end(input);
   });
 }
 

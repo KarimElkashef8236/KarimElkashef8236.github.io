@@ -12,10 +12,37 @@ import {
   char,
   noreplyIdentity,
 } from '../support/tripwires.ts';
-import { commitMessageLeaks, findLeaks, identityProblems } from '../../tooling/leak-check.ts';
+import { commitMessageLeaks, findLeaks, identityProblems, run } from '../../tooling/leak-check.ts';
 
 const kinds = (text: string, dist = false): string[] =>
   findLeaks(text, 'file.txt', { dist }).map((leak) => leak.kind);
+
+describe('running a command', () => {
+  it("a child that exits without reading a large input isn't an error", async () => {
+    // the broken pipe shows up after the child exits (EPIPE on Linux, EOF on Windows), and with
+    // no listener it becomes an uncaught exception
+    const uncaught: unknown[] = [];
+    const record = (error: unknown): void => {
+      uncaught.push(error);
+    };
+    process.on('uncaughtException', record);
+    try {
+      await expect(run(process.execPath, ['-e', ''], 'x'.repeat(8 * 1024 * 1024))).resolves.toBe('');
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    } finally {
+      process.off('uncaughtException', record);
+    }
+    expect(uncaught).toEqual([]);
+  });
+
+  it('a command that fails still rejects', async () => {
+    await expect(run(process.execPath, ['-e', 'process.exit(3)'], 'x')).rejects.toThrow('failed');
+  });
+
+  it('a command without input still runs', async () => {
+    await expect(run(process.execPath, ['-e', 'process.stdout.write("ok")'])).resolves.toBe('ok');
+  });
+});
 
 describe('findLeaks', () => {
   it('a clean file passes', () => {
