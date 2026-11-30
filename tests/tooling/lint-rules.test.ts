@@ -46,7 +46,16 @@ function markedRules(text: string): string[] {
   return out.sort();
 }
 
+// The ESLint CLI and CI (CI=true) run typescript-eslint in single-run mode, so this test does too,
+// wherever it runs. In that mode a second parse of a file in the same process counts as an autofix
+// pass and gets a stripped-down program with no real type information.
+process.env['TSESTREE_SINGLE_RUN'] = 'true';
 const eslint = new ESLint({ cwd: root, ignore: false });
+
+// so every probe is linted exactly once per run, and every test reads the same results
+let linted: Promise<ESLint.LintResult[]> | undefined;
+const lintProbes = (): Promise<ESLint.LintResult[]> =>
+  (linted ??= eslint.lintFiles(probeFiles().map((probe) => join(probeRoot, probe))));
 
 describe('lint rules per layer', () => {
   it('there is one probe per layer and one for the page shell', () => {
@@ -55,13 +64,14 @@ describe('lint rules per layer', () => {
 
   it.each(probeFiles())('%s raises exactly the marked rules', { timeout: 60_000 }, async (probe) => {
     const file = join(probeRoot, probe);
-    const [result] = await eslint.lintFiles([file]);
+    const result = (await lintProbes()).find((r) => r.filePath === file);
+    expect(result, probe).toBeDefined();
     const raised = (result?.messages ?? []).map((m) => `${m.line}: ${m.ruleId ?? m.message}`).sort();
     expect(raised).toEqual(markedRules(readFileSync(file, 'utf8')));
   });
 
   it('every ban explains itself and names its ADR', { timeout: 60_000 }, async () => {
-    const results = await eslint.lintFiles(probeFiles().map((probe) => join(probeRoot, probe)));
+    const results = await lintProbes();
     const own = results
       .flatMap((r) => r.messages)
       .filter((m) => /^no-restricted-(syntax|globals|imports)$/.test(m.ruleId ?? ''));
