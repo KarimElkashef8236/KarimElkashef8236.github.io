@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   REVIEWED_WORKSPACE_TEXT,
+  auditIgnoreProblems,
+  lockfileProblems,
   lifecycleScripts,
   nodePinProblems,
   workspaceProblems,
@@ -99,5 +101,90 @@ describe('lifecycle scripts', () => {
   it('copes with a package without scripts', () => {
     expect(lifecycleScripts({})).toEqual([]);
     expect(lifecycleScripts(null)).toEqual([]);
+  });
+});
+
+// a lockfile in pnpm's v9 shape holding just the accepted path: lighthouse > puppeteer-core >
+// chromium-bidi > zod 3
+const lock = (extraSnapshots = '', extraImporters = ''): string => `lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    devDependencies:
+      lighthouse:
+        specifier: 13.5.0
+        version: 13.5.0${extraImporters}
+
+packages:
+
+  zod@3.25.76:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  chromium-bidi@17.0.2(devtools-protocol@0.0.1):
+    dependencies:
+      zod: 3.25.76
+
+  lighthouse@13.5.0:
+    dependencies:
+      puppeteer-core: 25.12.0
+
+  puppeteer-core@25.12.0:
+    dependencies:
+      chromium-bidi: 17.0.2(devtools-protocol@0.0.1)
+
+  zod@3.25.76: {}
+${extraSnapshots}`;
+
+describe('the accepted zod advisory stays on its one reviewed path', () => {
+  it('the real lockfile keeps it there', () => {
+    expect(lockfileProblems(read('pnpm-lock.yaml'))).toEqual([]);
+  });
+
+  it('the real lockfile is actually read (one injected dependent is caught)', () => {
+    const real = read('pnpm-lock.yaml');
+    const zod = /^ {2}(zod@3\.[0-9.]+):/m.exec(real)?.[1] ?? '';
+    expect(zod).not.toBe('');
+    const injected = `${real.trimEnd()}\n\n  injected@1.0.0:\n    dependencies:\n      zod: ${zod.slice(4)}\n`;
+    expect(lockfileProblems(injected).join('\n')).toContain('injected@1.0.0');
+  });
+
+  it('the reviewed path on its own passes', () => {
+    expect(lockfileProblems(lock())).toEqual([]);
+  });
+
+  it('another package depending on an old zod fails', () => {
+    const extra = '\n  some-lib@1.0.0:\n    dependencies:\n      zod: 3.25.76\n';
+    expect(lockfileProblems(lock(extra)).join('\n')).toContain('some-lib@1.0.0');
+  });
+
+  it('chromium-bidi reached some other way fails', () => {
+    const extra =
+      '\n  other-tool@2.0.0:\n    dependencies:\n      chromium-bidi: 17.0.2(devtools-protocol@0.0.1)\n';
+    expect(lockfileProblems(lock(extra)).join('\n')).toContain('other-tool@2.0.0');
+  });
+
+  it('puppeteer-core reached other than through lighthouse fails', () => {
+    const extra = '\n  scraper@1.0.0:\n    dependencies:\n      puppeteer-core: 25.12.0\n';
+    expect(lockfileProblems(lock(extra)).join('\n')).toContain('scraper@1.0.0');
+  });
+
+  it('a direct dependency on chromium-bidi fails', () => {
+    const importer =
+      '\n      chromium-bidi:\n        specifier: 17.0.2\n        version: 17.0.2(devtools-protocol@0.0.1)';
+    expect(lockfileProblems(lock('', importer)).join('\n')).toContain('the project itself');
+  });
+
+  it('a zod at 4.6.6 or later may come from anywhere', () => {
+    const extra = '\n  zod@4.6.7: {}\n\n  some-lib@1.0.0:\n    dependencies:\n      zod: 4.6.7\n';
+    expect(lockfileProblems(lock(extra))).toEqual([]);
+  });
+
+  it('the advisory ignore without the override fails', () => {
+    const withoutOverride = REVIEWED_WORKSPACE_TEXT.replace(/\n# Lighthouse stays[\s\S]*$/, '\n');
+    expect(auditIgnoreProblems(withoutOverride).join('\n')).toContain('override');
+    expect(auditIgnoreProblems(REVIEWED_WORKSPACE_TEXT)).toEqual([]);
   });
 });
