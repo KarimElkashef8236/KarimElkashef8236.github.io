@@ -324,8 +324,11 @@ describe('verifyBuild', () => {
   });
 
   describe('speed', () => {
-    it('a file full of unclosed tags is still checked quickly', async () => {
-      const flood = '<'.repeat(100_000);
+    it.each([
+      ['unclosed tags', '<'.repeat(100_000)],
+      ['unclosed script tags', '<script '.repeat(20_000)],
+      ['unclosed tags with an attribute', '<a b'.repeat(25_000)],
+    ])('a file full of %s is still checked quickly', async (_name, flood) => {
       const files = {
         'favicon.svg': `<svg xmlns="http://www.w3.org/2000/svg">${flood}</svg>`,
         'index.html': page({ body: `<p>${flood}</p>` }),

@@ -82,8 +82,9 @@ function decodeAttribute(raw: string): { readonly value: string; readonly readab
   return { value, readable };
 }
 
-// the only tag shape the build writes: double-quoted attribute values or bare names
-const TAG = /<([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s=>/]+(?:="[^"]*")?)*)\s*\/?>/g;
+// the only tag shape the build writes: double-quoted attribute values or bare names. No "<" in a
+// name or a value, which keeps the match linear (and the renderer escapes "<" in values anyway).
+const TAG = /<([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s=>/<]+(?:="[^"<]*")?)*)\s*\/?>/g;
 
 // tags written any other way (unquoted or single-quoted values, attributes after a slash) can't
 // be read reliably, so they count as problems instead of being skipped
@@ -314,7 +315,7 @@ function checkHtml(
   // raw backstops for what the tag parser reads, in case a tag slips past it some other way
   // [^<>] keeps this linear: [^>] would rescan to the end from every "<" in a file without ">"
   if (/<[^<>]*[\s/"']on[a-z]+\s*=/i.test(html)) report(file, 'has an event handler attribute');
-  if (/<script\b(?![^>]*\ssrc\s*=)[^>]*>/i.test(html)) report(file, 'has an inline <script>');
+  if (/<script\b(?![^<>]*\ssrc\s*=)[^<>]*>/i.test(html)) report(file, 'has an inline <script>');
 
   const headStart = html.indexOf('<head>');
   const headEnd = html.indexOf('</head>');

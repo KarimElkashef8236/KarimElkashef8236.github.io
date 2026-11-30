@@ -190,6 +190,13 @@ describe('commit messages', () => {
     ]);
   });
 
+  it('a long line of at signs is checked quickly', async () => {
+    const message = `feat: x\n\nWords.\nThanks: <${'a@'.repeat(100_000)}\n`;
+    const started = performance.now();
+    await commitMessageLeaks(message, 'abc123');
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('a subject followed straight by a trailer line counts as having a body', async () => {
     expect(await leakKinds(`feat: x\n${ATTRIBUTION_TRAILER}\n`)).toEqual(['trailer-like']);
     expect(await leakKinds('feat: x\nNote: plain words.\n')).toEqual([]);

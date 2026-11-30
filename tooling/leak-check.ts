@@ -95,7 +95,8 @@ const GENERATED = new RegExp(`^[^\\p{L}\\n]*${['Generated', 'with'].join('\\s+')
 // a bracketed email address. A plain one-word key ("Note: ...") is ordinary prose.
 const TRAILER_LIKE = [
   /^\s*[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+\s*:\s*\S/,
-  /^\s*[A-Za-z0-9-]+\s*:.*<[^<>\s]+@[^<>\s]+>/,
+  // no @ before the @, so a long run of them can't be tried at every split
+  /^\s*[A-Za-z0-9-]+\s*:.*<[^<>\s@]+@[^<>\s]+>/,
 ];
 
 // a trailer-shaped line in the last paragraph, leaving out the subject line. git only calls a
