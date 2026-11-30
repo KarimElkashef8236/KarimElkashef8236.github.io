@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DRIVE_PATH } from '../../tests/support/tripwires.ts';
-import { listPublicFiles, safeJoin, writeSite } from './output.ts';
+import { listPublicFiles, safeJoin, swapIn, writeSite } from './output.ts';
 
 const dirs: string[] = [];
 const tempDir = async (): Promise<string> => {
@@ -90,6 +90,25 @@ describe('writeSite', () => {
     ).rejects.toThrow();
     expect(await readFile(join(dist, 'marker.html'), 'utf8')).toBe('keep me');
     expect((await readdir(root)).sort()).toEqual(['dist']);
+  });
+});
+
+describe('swapIn', () => {
+  it('puts the old dist back when the new one cannot be moved in', async () => {
+    const root = await tempDir();
+    const dist = join(root, 'dist');
+    await mkdir(dist);
+    await writeFile(join(dist, 'marker.html'), 'keep me');
+    await mkdir(join(root, 'dist.next'));
+    let calls = 0;
+    const flaky = async (from: string, to: string): Promise<void> => {
+      calls += 1;
+      if (calls === 2) throw new Error('locked');
+      await rename(from, to);
+    };
+    await expect(swapIn(join(root, 'dist.next'), dist, flaky)).rejects.toThrow('locked');
+    expect(await readFile(join(dist, 'marker.html'), 'utf8')).toBe('keep me');
+    expect(existsSync(join(root, 'dist.old'))).toBe(false);
   });
 });
 

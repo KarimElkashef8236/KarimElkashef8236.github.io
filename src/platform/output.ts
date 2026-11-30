@@ -33,7 +33,6 @@ export async function writeSite(
   }
 
   const next = `${distDir}.next`;
-  const old = `${distDir}.old`;
   // check every target before touching the disk
   const targets = [...files.map((f) => safeJoin(next, f.path)), ...copies.map((c) => safeJoin(next, c.to))];
   await rm(next, { recursive: true, force: true });
@@ -53,13 +52,31 @@ export async function writeSite(
     throw error;
   }
 
+  await swapIn(next, distDir);
+}
+
+// Moves the finished build into place. If that last move fails (a locked folder on Windows,
+// say), the previous dist goes back where it was before the error is passed on.
+export async function swapIn(
+  next: string,
+  distDir: string,
+  move: (from: string, to: string) => Promise<void> = rename,
+): Promise<void> {
+  const old = `${distDir}.old`;
   await rm(old, { recursive: true, force: true });
+  let hadOld = true;
   try {
-    await rename(distDir, old);
+    await move(distDir, old);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    hadOld = false;
   }
-  await rename(next, distDir);
+  try {
+    await move(next, distDir);
+  } catch (error) {
+    if (hadOld) await move(old, distDir);
+    throw error;
+  }
   await rm(old, { recursive: true, force: true });
 }
 
