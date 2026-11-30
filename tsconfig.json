@@ -1,0 +1,5 @@
+{
+  // for editors and tools that look for this exact name; the real projects are tsconfig.*.json
+  "extends": "./tsconfig.node.json",
+  "include": ["*.config.ts"]
+}

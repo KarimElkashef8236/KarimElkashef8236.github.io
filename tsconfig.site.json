@@ -1,0 +1,12 @@
+{
+  // emits the build pipeline so Node can run it (Node strips types but doesn't do JSX)
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "src",
+    "outDir": ".build/site"
+  },
+  "include": ["src/main.ts"],
+  "exclude": []
+}

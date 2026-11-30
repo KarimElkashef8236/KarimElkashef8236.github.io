@@ -7,10 +7,11 @@
     "node": ">=26.13.1 <27"
   },
   "scripts": {
+    "typecheck": "tsc -p tsconfig.node.json",
     "test": "vitest run",
     "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
     "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
-    "check:fast": "pnpm format:check && pnpm test",
+    "check:fast": "pnpm typecheck && pnpm format:check && pnpm test",
     "check": "pnpm check:fast"
   },
   "devDependencies": {

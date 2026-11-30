@@ -1,0 +1,10 @@
+{
+  // models, views and build-time controllers: no DOM and no Node, so a stray global is a type error
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": []
+  },
+  "include": ["src/models", "src/views", "src/controllers/site"],
+  "exclude": ["**/*.test.ts", "**/*.test.tsx"]
+}

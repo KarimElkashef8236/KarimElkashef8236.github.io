@@ -1,0 +1,18 @@
+{
+  // platform, the build entry, every test, tooling and config files
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": [
+    "src/platform",
+    "src/main.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "tests",
+    "tooling",
+    "*.config.ts"
+  ],
+  "exclude": ["tooling/lint-fixtures"]
+}
