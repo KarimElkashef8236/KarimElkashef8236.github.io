@@ -210,6 +210,52 @@ version.
 - Alternatives: Lighthouse's accessibility category (a subset of the same axe rules); pa11y
   (brings Puppeteer and its own Chromium).
 
+## lighthouse 13.5.0 (dev)
+
+- What: Google's page quality auditor, driven through its Node API by `tooling/lighthouse.ts`.
+- Why: the performance, accessibility, best practice and SEO scores plus byte budgets for every
+  page, three runs each on mobile and desktop settings, checked on the median. Reports stay in a
+  git-ignored folder and are never uploaded.
+- Optional: no, Lighthouse budgets are one of the gates.
+- License: Apache-2.0.
+- Security: no install scripts, published with build provenance. `pnpm audit` and the GitHub
+  advisory database list nothing for 13.5.0 itself. Only tooling imports it, and it drives
+  Playwright's own Chromium against localhost. 13.6.0 is newer but can't be installed under the
+  install rules: every puppeteer-core it accepts pins a chromium-bidi from a new release line
+  that comes from a different npm account without build provenance, which the trust-downgrade
+  rule refuses (see the override below).
+- Advisory accepted: GHSA-mrhx-c7xc-m3w5 (zod below 4.6.6 can exhaust memory validating an
+  oversized collection) reaches the tree through lighthouse, puppeteer-core and chromium-bidi,
+  whose zod 3 line has no fix. It is the one entry in `audit.ignore`, accepted because it is dev
+  and CI only and the code is unreachable: puppeteer-core loads chromium-bidi only for WebDriver
+  BiDi, and Lighthouse connects over the Chrome DevTools Protocol. Remove the ignore when the
+  puppeteer-core override goes, or when zod in that subtree reaches 4.6.6 or later, whichever
+  comes first.
+- Size: 114 packages, the largest part of the dev tree; about 19 MB unpacked for lighthouse.
+- Alternatives: Lighthouse CI (about three times the packages, a server and an upload client, and
+  a public upload target); WebPageTest or PageSpeed Insights (remote services, and the site isn't
+  public until it ships).
+
+## Override: lighthouse>puppeteer-core 25.12.0
+
+- What: pnpm-workspace.yaml pins the puppeteer-core inside Lighthouse to 25.12.0, within
+  Lighthouse 13.5.0's own range.
+- Why: puppeteer-core 25.12.0 is the last release on chromium-bidi 17.0.2, which was published
+  from GitHub Actions with build provenance. From 25.13.0 on, puppeteer-core pins chromium-bidi
+  from a newer line (the 157.0 numbering, since 2026-09-30) that is published from a different
+  npm account with no provenance. That may well be a legitimate move, but it is exactly the
+  change the trust policy exists to stop, and the policy stays as it is.
+- Optional: only while Lighthouse needs it.
+- License: Apache-2.0 (puppeteer-core and chromium-bidi).
+- Security: scoped to Lighthouse's subtree, so nothing else is pinned. Both packages carry build
+  provenance and have no advisories of their own. In this version puppeteer-core loads
+  chromium-bidi only for the WebDriver BiDi protocol; Lighthouse uses the Chrome DevTools
+  Protocol, so that code doesn't run here.
+- Size: no change in package count.
+- Alternatives: allowing the trust downgrade for one package (weakens the policy; not done without
+  my explicit OK); dropping Lighthouse (it's a gate). Revisit when chromium-bidi's new line ships
+  with provenance, or when a Lighthouse fix needs a newer puppeteer-core.
+
 ## prettier 3.9.10 (dev)
 
 - What: the code formatter.

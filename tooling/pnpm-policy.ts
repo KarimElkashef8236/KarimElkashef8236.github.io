@@ -29,6 +29,14 @@ export const REVIEWED_WORKSPACE_TEXT = [
   '',
   'audit:',
   '  level: low',
+  '  # one reviewed advisory, see the lighthouse review in docs/deps.md',
+  '  ignore:',
+  '    - GHSA-mrhx-c7xc-m3w5',
+  '',
+  '# Lighthouse stays on the last puppeteer-core whose chromium-bidi still ships with build',
+  '# provenance; see the lighthouse review in docs/deps.md for when this comes out',
+  'overrides:',
+  "  'lighthouse>puppeteer-core': 25.12.0",
   '',
 ].join('\n');
 

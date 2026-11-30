@@ -24,11 +24,12 @@
     "e2e": "playwright test",
     "e2e:ci": "playwright test",
     "screens": "playwright test screens.spec.ts",
+    "lighthouse": "node tooling/lighthouse.ts",
     "leaks": "node tooling/leak-check.ts --files --history",
     "secrets": "node tooling/secrets.ts",
     "audit": "pnpm audit",
     "check:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm verify:build",
-    "check": "pnpm check:fast && pnpm validate:html && pnpm links && pnpm leaks && pnpm e2e && pnpm secrets && pnpm audit"
+    "check": "pnpm check:fast && pnpm validate:html && pnpm links && pnpm leaks && pnpm e2e && pnpm lighthouse && pnpm secrets && pnpm audit"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
@@ -40,6 +41,7 @@
     "fast-check": "4.10.2",
     "globals": "17.13.0",
     "html-validate": "11.21.1",
+    "lighthouse": "13.5.0",
     "prettier": "3.9.10",
     "typescript": "6.0.3",
     "typescript-eslint": "8.73.0",
