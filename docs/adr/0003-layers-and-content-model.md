@@ -29,9 +29,11 @@ The content model:
   ignored.
 - Short copy is structured inline text: a paragraph is a list of plain strings and links. There's
   no Markdown or raw HTML path in the short copy at all.
-- Plain text is trimmed, length-limited, and rejects control characters, bidi overrides and
-  isolates, hidden characters and the dash family the house style avoids. Markup characters are
-  kept as they are; escaping is the view's job.
+- Text is length-limited and rejects control characters, bidi controls, hidden characters
+  (including variation selectors, so no emoji) and the dash family the house style avoids. A
+  single value such as a name or a title is trimmed. A piece of a paragraph keeps its spaces,
+  since the space before a link is part of the sentence, but it can't be blank. Markup characters
+  are kept as they are; escaping is the view's job.
 - A link has `text`, `href` and an optional `download` file name. The build adds
   `target: internal | external | mailto`. The name `kind` is kept free for an authored link kind
   later.

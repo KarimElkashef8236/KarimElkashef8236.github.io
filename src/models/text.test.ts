@@ -44,6 +44,22 @@ describe('plain text', () => {
     expect(textProblem(`a${char(0xe0041)}b`)).toContain('U+E0041');
   });
 
+  it.each([
+    ['U+0085', 'control'],
+    ['U+009F', 'control'],
+    ['U+061C', 'bidi'],
+    ['U+2028', 'separator'],
+    ['U+2029', 'separator'],
+    ['U+FE0F', 'variation selector'],
+    ['U+E0100', 'variation selector'],
+    ['U+2012', 'figure dash'],
+    ['U+FE32', 'dash'],
+  ])('rejects %s (%s)', (label, name) => {
+    const problem = textProblem(`a${char(Number.parseInt(label.slice(2), 16))}b`);
+    expect(problem).toContain(name);
+    expect(problem).toContain(label);
+  });
+
   it('rejects the dash family with a house style message', () => {
     const problem = textProblem(`a${EM_DASH}b`);
     expect(problem).toContain('em dash');

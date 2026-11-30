@@ -21,8 +21,8 @@ const entry = (kind: BannedKind, name: string, codePoints: readonly number[]): B
 });
 
 export const BANNED_CHARACTERS: readonly BannedCharacters[] = [
-  entry('control', 'control character', [...range(0x00, 0x1f), 0x7f]),
-  entry('bidi', 'bidi mark', [0x200e, 0x200f]),
+  entry('control', 'control character', [...range(0x00, 0x1f), ...range(0x7f, 0x9f)]),
+  entry('bidi', 'bidi mark', [0x061c, 0x200e, 0x200f]),
   entry('bidi', 'bidi override', range(0x202a, 0x202e)),
   entry('bidi', 'bidi isolate', range(0x2066, 0x2069)),
   entry('hidden', 'soft hyphen', [0x00ad]),
@@ -33,6 +33,10 @@ export const BANNED_CHARACTERS: readonly BannedCharacters[] = [
   entry('hidden', 'invisible operator', range(0x2060, 0x2064)),
   entry('hidden', 'byte order mark', [0xfeff]),
   entry('hidden', 'tag character', range(0xe0000, 0xe007f)),
+  entry('hidden', 'line or paragraph separator', [0x2028, 0x2029]),
+  // the site uses no emoji, so the emoji presentation selector goes too
+  entry('hidden', 'variation selector', [...range(0xfe00, 0xfe0f), ...range(0xe0100, 0xe01ef)]),
+  entry('dash', 'figure dash', [0x2012]),
   entry('dash', 'en dash', [0x2013]),
   entry('dash', 'em dash', [0x2014]),
   entry('dash', 'horizontal bar', [0x2015]),
@@ -40,6 +44,7 @@ export const BANNED_CHARACTERS: readonly BannedCharacters[] = [
   entry('dash', 'three-em dash', [0x2e3b]),
   entry('dash', 'small em dash', [0xfe58]),
   entry('dash', 'vertical em dash', [0xfe31]),
+  entry('dash', 'vertical en dash', [0xfe32]),
 ];
 
 const BY_CODE_POINT = new Map<number, BannedCharacters>(
@@ -89,6 +94,6 @@ export const inlineText = (max = 400) =>
   v.pipe(
     v.string('must be text'),
     allowedCharacters,
-    v.minLength(1, 'must not be empty'),
+    v.check((value) => value.trim() !== '', 'must hold more than spaces'),
     v.maxLength(max, `must be at most ${String(max)} characters`),
   );

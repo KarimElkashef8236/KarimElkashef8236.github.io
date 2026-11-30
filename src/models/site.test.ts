@@ -50,13 +50,15 @@ describe('site content', () => {
     expect(site.notFound.body[0]?.[0]).toBe("There's nothing at this address. ");
   });
 
-  it('a piece between two links may be a single space, but never empty', () => {
+  it('a piece between two links keeps its spaces but holds more than spaces', () => {
     const link = { text: 'A', href: '/a' };
     const raw = skeleton();
-    raw.intro[0] = [link, ' ', link];
-    expect(parseSite(raw, SOURCE).intro[0]?.[1]).toBe(' ');
-    raw.intro[0] = [link, '', link];
-    expect(problems(raw)).toContain('intro.0.1');
+    raw.intro[0] = [link, ' and ', link];
+    expect(parseSite(raw, SOURCE).intro[0]?.[1]).toBe(' and ');
+    for (const blank of ['', ' ', '   ']) {
+      raw.intro[0] = [link, blank, link];
+      expect(problems(raw), JSON.stringify(blank)).toContain('intro.0.1');
+    }
   });
 
   it('still trims single-value fields', () => {
