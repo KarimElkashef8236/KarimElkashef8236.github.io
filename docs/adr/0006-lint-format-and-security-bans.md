@@ -37,8 +37,10 @@ In views: no `style` attribute, no attribute starting with `on` and a capital le
 In client controllers: every `addEventListener` call passes a third argument, the `{ signal }` the
 controller was mounted with, so listeners go away with their controller.
 
-In the pure layers (models, views, site controllers): no DOM or Node globals and no Node or
-out-of-layer imports (ADR-0003).
+In the pure layers (models, views, site controllers): no browser or Node global that isn't part of
+the language (the list is built from the pinned `globals` package, so it covers the whole DOM, not
+a handful of names), nothing reached through `globalThis`, and no Node or out-of-layer imports
+(ADR-0003).
 
 Prettier formats everything except Markdown: single quotes, 110 columns, trailing commas, LF line
 endings.

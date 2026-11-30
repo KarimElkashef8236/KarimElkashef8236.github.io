@@ -73,20 +73,23 @@ const LISTENER_SYNTAX = ban(
   LAYERS_ADR,
 );
 
-// the pure layers run at build time without a DOM, and never touch Node
-const PURE_GLOBALS = [
-  'document',
-  'window',
-  'navigator',
-  'location',
-  'self',
-  'process',
-  'Buffer',
-  'fetch',
-].map((name) => ({
-  name,
-  message: `Models, views and site controllers are pure: no ${name} here. See ${LAYERS_ADR}.`,
-}));
+// The pure layers run at build time without a DOM and never touch Node: every browser or Node
+// global that isn't part of the language is banned there. The compiler can't do this alone,
+// because Preact's JSX types bring the DOM library into every program that renders JSX.
+const LANGUAGE_GLOBALS = new Set(Object.keys(globals.es2024));
+const PURE_GLOBALS = [...new Set([...Object.keys(globals.browser), ...Object.keys(globals.node)])]
+  .filter((name) => !LANGUAGE_GLOBALS.has(name))
+  .sort()
+  .map((name) => ({
+    name,
+    message: `Models, views and site controllers are pure: no ${name} here. See ${LAYERS_ADR}.`,
+  }));
+const PURE_PROPERTIES = [
+  {
+    object: 'globalThis',
+    message: `Models, views and site controllers are pure: nothing reached through globalThis. See ${LAYERS_ADR}.`,
+  },
+];
 const restrictImports = (outOfLayer) => [
   'error',
   {
@@ -206,7 +209,10 @@ export default [
   {
     files: [...layer('models'), ...layer('views'), ...layer('controllers/site')],
     ignores: TEST_FILES,
-    rules: { 'no-restricted-globals': ['error', ...PURE_GLOBALS] },
+    rules: {
+      'no-restricted-globals': ['error', ...PURE_GLOBALS],
+      'no-restricted-properties': ['error', ...PURE_PROPERTIES],
+    },
   },
   {
     files: layer('models'),

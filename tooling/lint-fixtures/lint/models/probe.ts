@@ -19,6 +19,10 @@ declare const sinks: {
 };
 
 export const globals = [document, window, navigator, location, self, process, Buffer, fetch]; // lint: no-restricted-globals x8
+export const stored = localStorage.getItem('x'); // lint: no-restricted-globals
+export const wide = matchMedia('(min-width: 1px)').matches; // lint: no-restricted-globals
+export const reached = globalThis.document; // lint: no-restricted-properties
+export const fine = [Math.max(1, 2), JSON.stringify({}), new Map(), globalThis === globalThis];
 
 el.innerHTML = 'x'; // lint: no-restricted-syntax
 el['outerHTML'] = 'x'; // lint: no-restricted-syntax
@@ -34,10 +38,10 @@ export const props = { dangerouslySetInnerHTML: 'x' }; // lint: no-restricted-sy
 
 eval('1'); // lint: no-eval
 export const made = new Function('return 1'); // lint: no-new-func, @typescript-eslint/no-implied-eval
-setTimeout('1', 1); // lint: @typescript-eslint/no-implied-eval
+setTimeout('1', 1); // lint: @typescript-eslint/no-implied-eval, no-restricted-globals
 export const link = 'javascript:void(0)'; // lint: no-script-url
-console.log('x'); // lint: no-console
-console.warn('allowed');
+console.log('x'); // lint: no-console, no-restricted-globals
+console.warn('fine elsewhere, not in a pure layer'); // lint: no-restricted-globals
 
 export function area(shape: Shape): number {
   switch (

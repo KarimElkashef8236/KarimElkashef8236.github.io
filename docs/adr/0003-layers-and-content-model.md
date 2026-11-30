@@ -50,17 +50,21 @@ The content model:
 
 Three independent checks enforce the layers:
 
-1. The compiler. `tsconfig.pure.json` covers models, views and site controllers with only the
-   ES library and no ambient types, so `document`, `window` or `process` there is a type error.
-   `tsconfig.client.json` adds the DOM for client controllers only. `tsconfig.node.json` covers
-   platform, the build entry, tests, tooling and config files.
+1. ESLint blocks per layer (ADR-0006). In the pure layers every browser and Node global that
+   isn't part of the language is banned (the list comes from the pinned `globals` package), so is
+   anything reached through `globalThis`, and so are Node and out-of-layer imports. The security
+   bans apply everywhere in `src`. This is what keeps `document`, `localStorage` or `process` out
+   of the pure layers.
 2. dependency-cruiser (`.dependency-cruiser.cjs`). One allowlist rule per layer, plus named rules:
    views and platform see models as types only, site code never imports tests or tooling, unit
    tests next to the code only share helpers from `tests/support`, nothing imports a test file, no
    cycles, nothing unresolvable, no dev dependencies in site code, Node builtins only in platform
    and the build entry, and no orphan modules.
-3. ESLint blocks per layer (ADR-0006): banned globals and imports in the pure layers, plus the
-   security bans everywhere in `src`.
+3. The compiler, per layer. `tsconfig.pure.json` covers models, views and site controllers with
+   the ES library and no ambient types, which keeps Node's types out. It can't keep the DOM out on
+   its own: Preact's JSX types pull the DOM library into any program that renders JSX, so the DOM
+   ban rests on ESLint. `tsconfig.client.json` adds the DOM for client controllers only.
+   `tsconfig.node.json` covers platform, the build entry, tests, tooling and config files.
 
 ## Evidence
 
