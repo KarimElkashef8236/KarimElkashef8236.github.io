@@ -17,8 +17,11 @@ byte.
 - A package can't drop from trusted publishing to a weaker publish method between versions
   (`trustPolicy: no-downgrade`), and transitive dependencies can't come from git or tarball URLs
   (`blockExoticSubdeps`).
-- Node and pnpm must match the pins exactly (`engineStrict`, `pmOnFail: error`), and scripts refuse
-  to run on a stale install (`verifyDepsBeforeRun: error`).
+- pnpm refuses to install on a Node outside the `engines` range, `>=26.13.1 <27` (`engineStrict`),
+  and refuses to run as any pnpm other than the one in `packageManager` (`pmOnFail: error`). The
+  exact Node version lives in `.node-version`: CI installs exactly that through setup-node, and the
+  test suite fails on any other. Scripts refuse to run on a stale install
+  (`verifyDepsBeforeRun: error`).
 - `pnpm add` saves exact versions (`savePrefix: ''`), and `pnpm audit` fails on any advisory, low
   included.
 - CI installs with `--frozen-lockfile --ignore-scripts` and no cache.
@@ -214,8 +217,9 @@ version.
 
 - What: Google's page quality auditor, driven through its Node API by `tooling/lighthouse.ts`.
 - Why: the performance, accessibility, best practice and SEO scores plus byte budgets for every
-  page, three runs each on mobile and desktop settings, checked on the median. Reports stay in a
-  git-ignored folder and are never uploaded.
+  page, three runs each on mobile and desktop settings, checked on the median. Reports go to a
+  git-ignored folder; CI keeps them as a 7-day run artifact only when a budget fails. Nothing is
+  sent to an outside service.
 - Optional: no, Lighthouse budgets are one of the gates.
 - License: Apache-2.0.
 - Security: no install scripts, published with build provenance. `pnpm audit` and the GitHub
@@ -338,8 +342,10 @@ version.
 
 ## globals 17.13.0 (dev)
 
-- What: lists of global names per environment.
-- Why: the plain JavaScript config files get Node's globals.
+- What: a data package that says which global variables each JavaScript runtime defines (the
+  browser, Node, each ES edition).
+- Why: the plain JavaScript config files get Node's globals, and the pure layers' ban list is
+  built from it (every browser and Node global that the language itself doesn't define).
 - Optional: yes, but listing globals by hand drifts.
 - License: MIT.
 - Security: data only, no install scripts, no dependencies. `pnpm audit` clean, no GitHub
@@ -406,8 +412,10 @@ review here at that exact pin.
 - Optional: no, Pages deploys from this artifact.
 - License: MIT.
 - Security: GitHub's own action. It leaves out `.git`, `.github` and every dotfile, keeps the
-  artifact for 1 day, and calls actions/upload-artifact pinned by SHA itself (its v7.0.0), so
-  SHA pinning holds all the way down.
+  artifact for 1 day, and calls actions/upload-artifact pinned by SHA itself, at
+  `bbbca2ddaa5d8feaa63e36b76fdaad77386f024f` (its v7.0.0, read from this release's action.yml), so
+  SHA pinning holds all the way down. A repo setting that allows only listed actions has to list
+  that nested pin too.
 - Size: a composite action (tar plus the nested upload).
 - Alternatives: none for Pages deploys from Actions.
 
