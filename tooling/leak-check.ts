@@ -50,7 +50,7 @@ export function findLeaks(text: string, source: string, options: { readonly dist
     };
     if (hasAny(line, DASHES)) add('dash');
     if (hasAny(line, HIDDEN)) add('hidden');
-    if (hasLocalPath(line)) add('path');
+    if (hasLocalPath(line, { minifiedScript: options.dist && source.endsWith('.js') })) add('path');
     if (/source\s*Mapping\s*URL/i.test(line)) add('source-map');
     if (options.dist && line.includes('<!--')) add('html-comment');
     if (options.dist && /<meta[^>]*\bname\s*=\s*["']?generator/i.test(line)) add('generator-meta');

@@ -8,8 +8,10 @@ import {
   HIDDEN_SCRIPT_URLS,
   HOSTILE_SVGS,
   LOCAL_PATHS,
+  MINIFIED_REGEX_KEY,
   SCRIPT_URL,
   SOURCE_MAP_COMMENT,
+  WEB_HOME_URLS,
 } from '../support/tripwires.ts';
 import { verifyBuild, type MachineDetails } from '../../tooling/verify-build.ts';
 
@@ -206,7 +208,7 @@ describe('verifyBuild', () => {
     it('prose and ordinary links that only look suspicious pass', async () => {
       const body =
         '<p>Languages: TypeScript, JavaScript: daily since 2022.</p>' +
-        '<p><a href="https://example.com/home/guide" rel="noopener noreferrer">guide</a></p>';
+        '<p><a href="https://example.com/guide/start" rel="noopener noreferrer">guide</a></p>';
       expect(await check(await dist({ 'index.html': page({ body }) }))).toBe('');
     });
   });
@@ -217,6 +219,21 @@ describe('verifyBuild', () => {
       expect(found).toContain('index.html: ');
       expect(found).toContain('local path');
       expect(found).not.toContain(path);
+    });
+
+    it.each(WEB_HOME_URLS)('a home folder in the path of a web address fails', async (href) => {
+      const body = `<p><a href="${href}" rel="noopener noreferrer">x</a></p>`;
+      expect(await check(await dist({ 'index.html': page({ body }) }))).toContain('local path');
+    });
+
+    it('a drive letter after a comma fails in a page but not in minified script', async () => {
+      const drive = LOCAL_PATHS['drive path, forward slashes'] ?? '';
+      expect(await check(await dist({ 'index.html': page({ body: `<p>a,${drive}</p>` }) }))).toContain(
+        'local path',
+      );
+      const js = MINIFIED_REGEX_KEY;
+      const files = { 'assets/app-b2.js': js, 'index.html': page({ script: scriptTag(js) }) };
+      expect(await check(await dist({ ...files, '404.html': page({ script: scriptTag(js) }) }))).toBe('');
     });
 
     it('a local path in a stylesheet or script fails too', async () => {

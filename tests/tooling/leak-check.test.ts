@@ -5,8 +5,10 @@ import {
   EN_DASH,
   GENERATED_LINE,
   LOCAL_PATHS,
+  MINIFIED_REGEX_KEY,
   PLAIN_TRAILER,
   SOURCE_MAP_COMMENT,
+  WEB_HOME_URLS,
   char,
   noreplyIdentity,
 } from '../support/tripwires.ts';
@@ -40,12 +42,38 @@ describe('findLeaks', () => {
     expect(kinds(`see ${path} for details`)).toEqual(['path']);
   });
 
-  it('minified code and ordinary links are not mistaken for local paths', () => {
+  it('minified code is not mistaken for a local path', () => {
     expect(kinds('var r={a:/^x$/,b:1};')).toEqual([]);
     expect(kinds(String.raw`e?t:/\s+/g`)).toEqual([]);
     expect(kinds('const r={pattern:/foo/i};')).toEqual([]);
-    expect(kinds('"href": "https://example.com/home/guide"')).toEqual([]);
-    expect(kinds('see https://example.org/Users/list for more')).toEqual([]);
+  });
+
+  const drive = LOCAL_PATHS['drive path, forward slashes'] ?? '';
+
+  it('a drive letter after a slash, comma, colon or semicolon counts in repo text', () => {
+    for (const before of ['/', ',', ':', ';']) expect(kinds(`x${before}${drive}`)).toEqual(['path']);
+  });
+
+  it('built script keeps the narrow rule, since a key after a comma is ordinary there', () => {
+    const script = (text: string): string[] =>
+      findLeaks(text, 'dist/assets/app.js', { dist: true }).map((leak) => leak.kind);
+    expect(script(MINIFIED_REGEX_KEY)).toEqual([]);
+    expect(script(`x="${drive}"`)).toEqual(['path']);
+    expect(kinds(MINIFIED_REGEX_KEY)).toEqual(['path']);
+  });
+
+  it('the path and query of a web address are still checked', () => {
+    for (const url of WEB_HOME_URLS) expect(kinds(`"href": "${url}"`)).toEqual(['path']);
+    expect(kinds(`https://example.com/find?q=${encodeURIComponent(LOCAL_PATHS['unix home'] ?? '')}`)).toEqual(
+      ['path'],
+    );
+    expect(kinds(`https://example.com/?file=${drive}`)).toEqual(['path']);
+    expect(kinds('https://example.com/about/ and https://example.org/docs/start?page=2')).toEqual([]);
+  });
+
+  it('a dev server address is checked whole, /@fs/ paths included', () => {
+    expect(kinds(`http://localhost:5173/@fs/${drive}/app.ts`)).toEqual(['path']);
+    expect(kinds(`http://127.0.0.1:5173/@fs/${drive}`)).toEqual(['path']);
   });
 
   it('regex escapes in source are not mistaken for a network share', () => {

@@ -225,7 +225,7 @@ export async function verifyBuild(distDir: string, options: VerifyOptions = {}):
     if (!TEXT_EXTENSIONS.has(ext)) continue;
 
     const text = data.toString('utf8');
-    if (hasLocalPath(text)) report(file, 'contains a local path');
+    if (hasLocalPath(text, { minifiedScript: ext === '.js' })) report(file, 'contains a local path');
     const seen = new Set<string>();
     for (const view of views(text)) {
       for (const { kind, pattern } of machine) {

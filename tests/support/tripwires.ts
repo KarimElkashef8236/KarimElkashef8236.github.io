@@ -17,6 +17,14 @@ export const DATA_HTML_URL = ['data', 'text/html,<b>x</b>'].join(':');
 const BACKSLASH = char(0x5c);
 const SLASH = '/';
 
+// a one-letter key after a comma holding a regex, as minified script writes it
+export const MINIFIED_REGEX_KEY = ['x={b:1,a', '/foo/};'].join(':');
+// web addresses whose path starts with a home folder
+export const WEB_HOME_URLS = [
+  `https://example.com${['', 'home', 'guide'].join(SLASH)}`,
+  `https://example.org${['', 'Users', 'list'].join(SLASH)}`,
+];
+
 // drive letter, colon, backslash, folder
 export const DRIVE_PATH = ['C:', 'x'].join(BACKSLASH);
 export const windowsPath = (...parts: string[]): string => parts.join(BACKSLASH);
