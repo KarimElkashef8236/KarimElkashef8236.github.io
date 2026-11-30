@@ -9,7 +9,3 @@ blob-report
 lighthouse-reports
 pnpm-lock.yaml
 *.md
-
-# the holding page goes away when the real site ships
-index.html
-holding.css
