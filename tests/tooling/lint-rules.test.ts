@@ -9,7 +9,15 @@ import { describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const probeRoot = join(root, 'tooling', 'lint-fixtures', 'lint');
-const LAYERS = ['controllers/client', 'controllers/site', 'models', 'platform', 'views'];
+// one probe per layer, plus the page shell, the only view allowed a <script>
+const PROBES = [
+  'controllers/client/probe.ts',
+  'controllers/site/probe.ts',
+  'models/probe.ts',
+  'platform/probe.ts',
+  'views/document.tsx',
+  'views/probe.tsx',
+];
 
 function probeFiles(): string[] {
   const found: string[] = [];
@@ -17,7 +25,8 @@ function probeFiles(): string[] {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path);
-      else if (/^probe\.tsx?$/.test(name)) found.push(relative(probeRoot, path).split(sep).join('/'));
+      else if (/^(probe|document)\.tsx?$/.test(name))
+        found.push(relative(probeRoot, path).split(sep).join('/'));
     }
   };
   walk(probeRoot);
@@ -40,8 +49,8 @@ function markedRules(text: string): string[] {
 const eslint = new ESLint({ cwd: root, ignore: false });
 
 describe('lint rules per layer', () => {
-  it('there is one probe per layer', () => {
-    expect(probeFiles().map((file) => file.replace(/\/probe\.tsx?$/, ''))).toEqual(LAYERS);
+  it('there is one probe per layer and one for the page shell', () => {
+    expect(probeFiles()).toEqual(PROBES);
   });
 
   it.each(probeFiles())('%s raises exactly the marked rules', { timeout: 60_000 }, async (probe) => {

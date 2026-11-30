@@ -14,6 +14,8 @@ const PROBES = 'tooling/lint-fixtures/lint';
 const layer = (path) => [`src/${path}/**/*.{ts,tsx}`, `${PROBES}/${path}/**/*.{ts,tsx}`];
 const SRC = ['src/**/*.{ts,tsx}', `${PROBES}/**/*.{ts,tsx}`];
 const TEST_FILES = ['**/*.test.{ts,tsx}'];
+// the one view that may hold a <script> element (the page shell), and its probe
+const DOCUMENT_VIEW = ['src/views/document.tsx', `${PROBES}/views/document.tsx`];
 
 const ban = (selector, message, adr = SECURITY_ADR) => ({ selector, message: `${message} See ${adr}.` });
 
@@ -180,11 +182,11 @@ export default [
   },
   {
     files: layer('views'),
-    ignores: ['src/views/document.tsx'],
+    ignores: DOCUMENT_VIEW,
     rules: { 'no-restricted-syntax': ['error', ...SECURITY_SYNTAX, ...VIEW_SYNTAX, SCRIPT_ELEMENT] },
   },
   {
-    files: ['src/views/document.tsx'],
+    files: DOCUMENT_VIEW,
     rules: { 'no-restricted-syntax': ['error', ...SECURITY_SYNTAX, ...VIEW_SYNTAX] },
   },
   {

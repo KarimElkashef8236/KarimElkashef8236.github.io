@@ -1,0 +1,28 @@
+/* Generated from tokens.json by pnpm tokens. Edit the JSON, not this file. */
+:root {
+  color-scheme: light dark;
+  --color-background: #f3f1ec;
+  --color-text: #16150f;
+  --color-muted: #5c5a52;
+  --font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-size-body: 1.0625rem;
+  --font-size-display: clamp(2.5rem, 9vw, 5.5rem);
+  --font-weight-display: 600;
+  --font-line-height-body: 1.55;
+  --font-line-height-display: 0.95;
+  --font-tracking-display: -0.035em;
+  --space-page: clamp(1.5rem, 6vw, 5rem);
+  --space-display-after: 1.25rem;
+  --space-paragraph-after: 0.5rem;
+  --space-measure: 34rem;
+  --space-underline-offset: 0.2em;
+  --space-focus-width: 2px;
+  --space-focus-offset: 3px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background: #12120f;
+    --color-text: #ecebe6;
+    --color-muted: #a3a197;
+  }
+}

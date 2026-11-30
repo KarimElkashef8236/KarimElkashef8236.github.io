@@ -1,0 +1,49 @@
+/* the skeleton page's look, carried over from the holding page; values come from tokens.css */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+body {
+  display: grid;
+  min-height: 100vh;
+  place-items: end start;
+  padding: var(--space-page);
+  font-family: var(--font-family);
+  font-size: var(--font-size-body);
+  line-height: var(--font-line-height-body);
+}
+
+main {
+  max-width: var(--space-measure);
+}
+
+h1 {
+  margin: 0 0 var(--space-display-after);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-display);
+  letter-spacing: var(--font-tracking-display);
+  line-height: var(--font-line-height-display);
+}
+
+p {
+  margin: 0 0 var(--space-paragraph-after);
+  color: var(--color-muted);
+}
+
+a {
+  color: var(--color-text);
+  text-underline-offset: var(--space-underline-offset);
+}
+
+a:focus-visible {
+  outline: var(--space-focus-width) solid currentColor;
+  outline-offset: var(--space-focus-offset);
+}

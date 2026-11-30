@@ -85,6 +85,34 @@ version.
   with `new Function`, which this repo bans); hand-written checks (no consistent key paths in
   errors).
 
+## preact 11.0.1 (runtime)
+
+- What: a small UI library; here only its JSX runtime and types.
+- Why: views are Preact function components rendered to HTML strings at build time. No Preact
+  code is shipped to the browser.
+- Optional: no, the views are written against it.
+- License: MIT.
+- Security: no install scripts and no dependencies. `pnpm audit` clean, no GitHub advisories for
+  11.0.1. It declares preact-render-to-string as a peer, which is pinned below. 11.2.0 is out; moving
+  to it is its own reviewed change.
+- Size: 1 package, about 620 kB unpacked across its builds.
+- Alternatives: a hand-written template layer (I'd own escaping); a full site framework with its
+  own router and build, which brings a much larger dependency tree.
+
+## preact-render-to-string 6.8.3 (runtime)
+
+- What: renders Preact components to an HTML string.
+- Why: every page is rendered once at build time and written as static HTML.
+- Optional: no.
+- License: MIT.
+- Security: no install scripts and no dependencies (preact is a peer). `pnpm audit` clean, no
+  GitHub advisories for 6.8.3. It escapes text and attribute values and drops attributes that start
+  with `on`, but passes `dangerouslySetInnerHTML` through raw, turns a style object into an
+  attribute and doesn't check URL schemes; lint bans and the href rules close those gaps
+  (ADR-0006, ADR-0003). The view tests prove the escaping.
+- Size: 1 package, about 1.1 MB unpacked across its builds.
+- Alternatives: a hand-written renderer (more code to get escaping right).
+
 ## typescript 6.0.3 (dev)
 
 - What: the type checker, and the compiler that emits the build pipeline.

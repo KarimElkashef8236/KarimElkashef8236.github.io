@@ -13,3 +13,10 @@ el['outerHTML'] = 'x'; // lint: no-restricted-syntax
 export const props = { dangerouslySetInnerHTML: 'x' }; // lint: no-restricted-syntax
 eval('1'); // lint: no-eval
 export const link = 'javascript:void(0)'; // lint: no-script-url
+
+export const styled = <p style="color: red">x</p>; // lint: no-restricted-syntax
+export const clicky = <button onClick={() => undefined}>x</button>; // lint: no-restricted-syntax
+export const sheet = <style>{'p { margin: 0 }'}</style>; // lint: no-restricted-syntax
+export const script = <script src="/x.js"></script>; // lint: no-restricted-syntax
+export const raw = <div dangerouslySetInnerHTML={{ __html: 'x' }} />; // lint: no-restricted-syntax
+export const fine = <a href="/">home</a>;
