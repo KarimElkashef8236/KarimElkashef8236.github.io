@@ -9,6 +9,14 @@ import { join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { SITE_CSP } from '../src/controllers/site/csp.ts';
 import { SITE_ORIGIN } from '../src/models/site.ts';
+import {
+  BACKSLASH,
+  LOCAL_PATH_PATTERNS,
+  SLASHES,
+  decodeHtml,
+  decodedViews,
+  escapeRegex,
+} from './privacy-patterns.ts';
 
 export interface MachineDetails {
   readonly hostname: string;
@@ -39,39 +47,8 @@ const TEXT_EXTENSIONS = new Set(['.html', '.css', '.js', '.svg', '.txt', '.xml',
 // public addresses that may appear in the site (none yet)
 const ALLOWED_EMAILS = new Set<string>();
 
-const BACKSLASH = String.fromCharCode(92);
-const esc = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-// Local path shapes, written as regex source built from parts so this file holds none of them.
-const SLASHES = `[/${esc(BACKSLASH)}]`;
-const LOCAL_PATH_PATTERNS: readonly RegExp[] = [
-  new RegExp(`(?<![A-Za-z0-9+.-])[A-Za-z]:${SLASHES}`), // drive letter
-  new RegExp(`${esc(BACKSLASH.repeat(2))}[A-Za-z0-9.-]+${esc(BACKSLASH)}`), // network share
-  new RegExp(`${SLASHES}(?:Users|home)${SLASHES}`), // home folders
-  new RegExp(`/[A-Za-z]/${'Users'}/`), // shell drive mount
-  new RegExp(`/${'mnt'}/[a-z]/`), // wsl mount
-  new RegExp(esc(['%', 'USERPROFILE', '%'].join('')), 'i'),
-  new RegExp(['App', 'Data'].join(''), 'i'),
-  new RegExp(`${'file'}:${'/'.repeat(2)}`, 'i'),
-];
-
-const decodeHtml = (text: string): string =>
-  text
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
-    .replace(
-      /&(quot|apos|lt|gt|amp);/g,
-      (_, name: string) => ({ quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' })[name] ?? '',
-    );
-const decodePercent = (text: string): string =>
-  text.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
-const decodeEscapes = (text: string): string =>
-  text
-    .replace(/\\u([0-9a-f]{4})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
-    .replace(/\\x([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
-    .replace(/\\\//g, '/')
-    .replace(/\\\\/g, BACKSLASH);
-const views = (text: string): string[] => [text, decodeHtml(text), decodePercent(text), decodeEscapes(text)];
+const esc = escapeRegex;
+const views = decodedViews;
 
 interface Tag {
   readonly name: string;

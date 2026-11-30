@@ -50,6 +50,15 @@ export const HOSTILE_SVGS: Readonly<Record<string, string>> = {
   'an editor namespace': svg(' xmlns:inkscape="https://example.com/ns"', ''),
 };
 
+// commit message trailers: the attribution kind, and an ordinary one
+export const ATTRIBUTION_TRAILER = `${['Co', 'Authored', 'By'].join('-')}: Someone <someone@example.com>`;
+export const PLAIN_TRAILER = 'Refs: 42';
+export const GENERATED_LINE = `${['Generated', 'with'].join(' ')} some tool`;
+
+// a commit identity with a GitHub noreply address, as "Name <id+login at noreply host>"
+export const noreplyIdentity = (name: string, id: number): string =>
+  `${name} <${String(id)}+${name.toLowerCase()}${char(0x40)}users.noreply.github.com>`;
+
 // an https URL with a user name and password before the host
 export const CREDENTIALS_URL = ['https://u', 'pw@example.com'].join(':');
 // an https URL with a user name before the host

@@ -1,0 +1,169 @@
+// Generic leak check for the repo, the build and the history: the dash family and hidden
+// characters, local paths, source maps, and (in the build) HTML comments and generator tags.
+// Commit messages may carry no trailers and no "generated with" line, and every commit has one
+// identity with a GitHub noreply address. Findings name the file and line, never the text.
+// Usage: node tooling/leak-check.ts [--files] [--history]
+import { execFile, execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { BANNED_CHARACTERS } from '../src/models/text.ts';
+import { hasLocalPath } from './privacy-patterns.ts';
+
+export type LeakKind =
+  | 'dash'
+  | 'hidden'
+  | 'path'
+  | 'source-map'
+  | 'html-comment'
+  | 'generator-meta'
+  | 'trailer'
+  | 'generated-line';
+
+export interface Leak {
+  readonly source: string;
+  // 1-based; 0 means the whole message
+  readonly line: number;
+  readonly kind: LeakKind;
+}
+
+export interface CommitIdentity {
+  readonly hash: string;
+  readonly author: string;
+  readonly committer: string;
+}
+
+const codePoints = (...kinds: string[]): Set<number> =>
+  new Set(BANNED_CHARACTERS.filter((b) => kinds.includes(b.kind)).flatMap((b) => b.codePoints));
+const DASHES = codePoints('dash');
+const HIDDEN = codePoints('hidden', 'bidi');
+
+const hasAny = (line: string, set: ReadonlySet<number>): boolean =>
+  [...line].some((ch) => set.has(ch.codePointAt(0) ?? 0));
+
+export function findLeaks(text: string, source: string, options: { readonly dist: boolean }): Leak[] {
+  const leaks: Leak[] = [];
+  text.split('\n').forEach((line, index) => {
+    const add = (kind: LeakKind): void => {
+      leaks.push({ source, line: index + 1, kind });
+    };
+    if (hasAny(line, DASHES)) add('dash');
+    if (hasAny(line, HIDDEN)) add('hidden');
+    if (hasLocalPath(line)) add('path');
+    if (/source\s*Mapping\s*URL/i.test(line)) add('source-map');
+    if (options.dist && line.includes('<!--')) add('html-comment');
+    if (options.dist && /<meta[^>]*\bname\s*=\s*["']?generator/i.test(line)) add('generator-meta');
+  });
+  return leaks;
+}
+
+function run(command: string, args: readonly string[], input?: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      command,
+      args,
+      { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout) => {
+        if (error) reject(new Error(`${command} ${args[0] ?? ''} failed`, { cause: error }));
+        else resolve(stdout);
+      },
+    );
+    child.stdin?.end(input ?? '');
+  });
+}
+
+const GENERATED = new RegExp(`^${['Generated', 'with'].join('\\s+')}\\b`, 'im');
+
+export async function commitMessageLeaks(message: string, hash: string): Promise<Leak[]> {
+  const source = `commit ${hash}`;
+  const leaks: Leak[] = [];
+  // git's own trailer parser, so no trailer word has to be spelled out here
+  const trailers = (await run('git', ['interpret-trailers', '--parse'], message)).trim();
+  if (trailers !== '') leaks.push({ source, line: 0, kind: 'trailer' });
+  if (GENERATED.test(message)) leaks.push({ source, line: 0, kind: 'generated-line' });
+  leaks.push(...findLeaks(message, source, { dist: false }));
+  return leaks;
+}
+
+const NOREPLY = /@users\.noreply\.github\.com>$/;
+
+export function identityProblems(commits: readonly CommitIdentity[]): string[] {
+  const reference = commits[0]?.author;
+  const problems: string[] = [];
+  for (const commit of commits) {
+    for (const role of ['author', 'committer'] as const) {
+      const identity = commit[role];
+      if (!NOREPLY.test(identity)) {
+        problems.push(`commit ${commit.hash}: ${role} email is not a GitHub noreply address`);
+      } else if (identity !== reference) {
+        problems.push(`commit ${commit.hash}: ${role} differs from the first commit`);
+      }
+    }
+  }
+  return problems;
+}
+
+const TEXT_IN_DIST = /\.(html|css|js|svg|txt|xml|vtt|webmanifest)$/;
+
+function repoFiles(root: string): string[] {
+  const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  return [...new Set(out.split('\0').filter(Boolean))].filter((file) => existsSync(join(root, file))).sort();
+}
+
+function distFiles(dist: string): string[] {
+  if (!existsSync(dist)) return [];
+  return readdirSync(dist, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(dist, join(entry.parentPath, entry.name)).split(sep).join('/'))
+    .filter((file) => TEXT_IN_DIST.test(file))
+    .sort();
+}
+
+export function scanFiles(root: string): Leak[] {
+  const leaks: Leak[] = [];
+  for (const file of repoFiles(root)) {
+    const bytes = readFileSync(join(root, file));
+    if (bytes.includes(0)) continue; // binary
+    leaks.push(...findLeaks(bytes.toString('utf8'), file, { dist: false }));
+  }
+  const dist = join(root, 'dist');
+  for (const file of distFiles(dist)) {
+    leaks.push(...findLeaks(readFileSync(join(dist, file), 'utf8'), `dist/${file}`, { dist: true }));
+  }
+  return leaks;
+}
+
+export async function scanHistory(root: string): Promise<{ leaks: Leak[]; identities: string[] }> {
+  const log = await run('git', ['-C', root, 'log', '--reverse', '--format=%H%x1f%an <%ae>%x1f%cn <%ce>']);
+  const commits = log
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [hash = '', author = '', committer = ''] = line.split('\x1f');
+      return { hash, author, committer };
+    });
+  const leaks: Leak[] = [];
+  for (const commit of commits) {
+    const message = await run('git', ['-C', root, 'log', '-1', '--format=%B', commit.hash]);
+    leaks.push(...(await commitMessageLeaks(message, commit.hash.slice(0, 12))));
+  }
+  return { leaks, identities: identityProblems(commits.map((c) => ({ ...c, hash: c.hash.slice(0, 12) }))) };
+}
+
+if (import.meta.main) {
+  const root = process.cwd();
+  const problems: string[] = [];
+  if (process.argv.includes('--files')) {
+    problems.push(...scanFiles(root).map((l) => `${l.source}:${String(l.line)}: ${l.kind}`));
+  }
+  if (process.argv.includes('--history')) {
+    const { leaks, identities } = await scanHistory(root);
+    problems.push(...leaks.map((l) => `${l.source}${l.line > 0 ? `:${String(l.line)}` : ''}: ${l.kind}`));
+    problems.push(...identities);
+  }
+  for (const problem of problems) console.error(problem);
+  console.log(`${String(problems.length)} leaks`);
+  if (problems.length > 0) process.exitCode = 1;
+}

@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ATTRIBUTION_TRAILER,
+  EM_DASH,
+  EN_DASH,
+  GENERATED_LINE,
+  LOCAL_PATHS,
+  PLAIN_TRAILER,
+  SOURCE_MAP_COMMENT,
+  char,
+  noreplyIdentity,
+} from '../support/tripwires.ts';
+import { commitMessageLeaks, findLeaks, identityProblems } from '../../tooling/leak-check.ts';
+
+const kinds = (text: string, dist = false): string[] =>
+  findLeaks(text, 'file.txt', { dist }).map((leak) => leak.kind);
+
+describe('findLeaks', () => {
+  it('a clean file passes', () => {
+    expect(
+      findLeaks('A plain line.\nAnother one, with a hyphen-word and https://example.com/a.\n', 'a.md', {
+        dist: false,
+      }),
+    ).toEqual([]);
+  });
+
+  it('flags the dash family', () => {
+    expect(kinds(`one${EM_DASH}two`)).toEqual(['dash']);
+    expect(kinds(`one${EN_DASH}two`)).toEqual(['dash']);
+    expect(kinds(`one${char(0x2015)}two`)).toEqual(['dash']);
+  });
+
+  it('flags hidden and bidi characters', () => {
+    expect(kinds(`a${char(0x200b)}b`)).toEqual(['hidden']);
+    expect(kinds(`a${char(0x202e)}b`)).toEqual(['hidden']);
+    expect(kinds(`a${char(0xe0041)}b`)).toEqual(['hidden']);
+  });
+
+  it.each(Object.entries(LOCAL_PATHS))('flags a %s', (_kind, path) => {
+    expect(kinds(`see ${path} for details`)).toEqual(['path']);
+  });
+
+  it('regex escapes in source are not mistaken for a network share', () => {
+    expect(kinds(String.raw`const TEST_FILE = '\\.test\\.tsx?$';`)).toEqual([]);
+  });
+
+  it('flags source map references', () => {
+    expect(kinds(`x();\n${SOURCE_MAP_COMMENT}`)).toEqual(['source-map']);
+  });
+
+  it('flags HTML comments and generator meta only in dist mode', () => {
+    const html = '<p>x</p><!-- note --><meta name="generator" content="x">';
+    expect(kinds(html, false)).toEqual([]);
+    expect(kinds(html, true)).toEqual(['html-comment', 'generator-meta']);
+  });
+
+  it('reports the line, never the matched text', () => {
+    const path = LOCAL_PATHS['unix home'] ?? '';
+    const [leak] = findLeaks(`line one\nline two ${path}\n`, 'notes.txt', { dist: false });
+    expect(leak).toEqual({ source: 'notes.txt', line: 2, kind: 'path' });
+    expect(JSON.stringify(leak)).not.toContain(path);
+  });
+
+  it('one leak per kind per line', () => {
+    expect(kinds(`${EM_DASH}${EM_DASH}${EM_DASH}`)).toEqual(['dash']);
+  });
+});
+
+describe('commit messages', () => {
+  it('a plain message passes', async () => {
+    expect(await commitMessageLeaks('feat: a thing\n\nWhy it matters, in a sentence.\n', 'abc123')).toEqual(
+      [],
+    );
+  });
+
+  it('flags an attribution trailer', async () => {
+    expect(await commitMessageLeaks(`feat: x\n\n${ATTRIBUTION_TRAILER}\n`, 'abc123')).toEqual([
+      { source: 'commit abc123', line: 0, kind: 'trailer' },
+    ]);
+  });
+
+  it('flags any trailer at all', async () => {
+    expect((await commitMessageLeaks(`fix: y\n\n${PLAIN_TRAILER}\n`, 'abc123')).map((l) => l.kind)).toEqual([
+      'trailer',
+    ]);
+  });
+
+  it('flags a generated-with line', async () => {
+    expect((await commitMessageLeaks(`docs: z\n\n${GENERATED_LINE}\n`, 'abc123')).map((l) => l.kind)).toEqual(
+      ['generated-line'],
+    );
+  });
+
+  it('flags dashes in a message too', async () => {
+    expect((await commitMessageLeaks(`docs: one${EM_DASH}two\n`, 'abc123')).map((l) => l.kind)).toEqual([
+      'dash',
+    ]);
+  });
+});
+
+describe('commit identities', () => {
+  const me = noreplyIdentity('Someone', 123);
+
+  it('one noreply identity for author and committer passes', () => {
+    expect(identityProblems([{ hash: 'a1', author: me, committer: me }])).toEqual([]);
+  });
+
+  it('a second identity fails', () => {
+    const other = noreplyIdentity('Other', 456);
+    expect(
+      identityProblems([
+        { hash: 'a1', author: me, committer: me },
+        { hash: 'b2', author: me, committer: other },
+      ]),
+    ).toEqual(['commit b2: committer differs from the first commit']);
+  });
+
+  it('an address that is not a noreply one fails, without echoing it', () => {
+    const plain = ['Someone <someone', 'example.com>'].join('@');
+    const problems = identityProblems([{ hash: 'a1', author: plain, committer: plain }]);
+    expect(problems).toEqual([
+      'commit a1: author email is not a GitHub noreply address',
+      'commit a1: committer email is not a GitHub noreply address',
+    ]);
+    expect(problems.join('\n')).not.toContain('someone@');
+  });
+});
