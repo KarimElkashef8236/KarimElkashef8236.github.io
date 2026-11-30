@@ -53,10 +53,11 @@ The content model:
 Three independent checks enforce the layers:
 
 1. ESLint blocks per layer (ADR-0006). In the pure layers every browser and Node global that
-   isn't part of the language is banned (the list comes from the pinned `globals` package), so is
-   anything reached through `globalThis`, and so are Node and out-of-layer imports. The security
-   bans apply everywhere in `src`. This is what keeps `document`, `localStorage` or `process` out
-   of the pure layers.
+   isn't part of the language is banned (the list comes from the pinned `globals` package), and
+   so is `globalThis` itself. `declare` is banned there too, since an ambient declaration could
+   bring a global back under a local name the globals ban can't see. Node and out-of-layer imports
+   are banned as well. The security bans apply everywhere in `src`. This is what keeps `document`,
+   `localStorage` or `process` out of the pure layers.
 2. dependency-cruiser (`.dependency-cruiser.cjs`). One allowlist rule per layer, plus named rules:
    views and platform see models as types only, site code never imports tests or tooling, unit
    tests next to the code only share helpers from `tests/support`, nothing imports a test file, no

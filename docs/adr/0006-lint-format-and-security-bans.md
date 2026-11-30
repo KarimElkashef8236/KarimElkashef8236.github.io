@@ -23,7 +23,10 @@ Everywhere in `src`:
   plain string or template literal (`Reflect.set(el, 'innerHTML', x)`). The sinks are `innerHTML`,
   `outerHTML`, `insertAdjacentHTML`, `createContextualFragment`, `setHTMLUnsafe`,
   `parseHTMLUnsafe`, `parseFromString`, `srcdoc` and `writeln`.
-- `setAttribute` with `srcdoc` or an `on...` name as a literal first argument is banned.
+- A sink name as a JSX attribute (`<iframe srcdoc=...>`) is banned.
+- `setAttribute` with `srcdoc` or an `on...` name, and `setAttributeNS` with one as its second
+  argument, are banned, whether the name is a plain string or a template literal and whether the
+  method is written `el.setAttribute` or `el['setAttribute']`.
 - `document.write` is banned, whether reached as `document.write`, `ownerDocument.write` or
   through another object (`window.document.write`), and so is `dangerouslySetInnerHTML` as a JSX
   attribute, an object key or a string.
@@ -46,7 +49,7 @@ controller was mounted with, so listeners go away with their controller.
 
 In the pure layers (models, views, site controllers): no browser or Node global that isn't part of
 the language (the list is built from the pinned `globals` package, so it covers the whole DOM, not
-a handful of names), nothing reached through `globalThis`, and no Node or out-of-layer imports
+a handful of names), no `globalThis`, no `declare`, and no Node or out-of-layer imports
 (ADR-0003).
 
 Prettier formats everything except Markdown: single quotes, 110 columns, trailing commas, LF line

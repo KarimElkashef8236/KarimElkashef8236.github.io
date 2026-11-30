@@ -36,6 +36,25 @@ const SINK_MESSAGE = 'HTML string sinks are banned: render at build time or buil
 const WRITE_MESSAGE = 'document.write is banned.';
 const DANGEROUS_MESSAGE = 'dangerouslySetInnerHTML is banned: views render escaped text only.';
 
+// setAttribute(name, ...) and setAttributeNS(namespace, name, ...) with srcdoc or an on... handler
+// as the name, however the method and the name are written: el.setAttribute or el['setAttribute'],
+// 'onclick' or `onclick`
+const ACTIVE_ATTRIBUTE = '/^(srcdoc|on[a-z]+)$/i';
+const SET_ATTRIBUTE_MESSAGE =
+  'setAttribute with srcdoc or an event handler is banned: behavior lives in client controllers.';
+const SET_ATTRIBUTE_SYNTAX = [
+  ['setAttribute', 0],
+  ['setAttributeNS', 1],
+].flatMap(([method, index]) =>
+  [`callee.property.name='${method}'`, `callee.property.value='${method}'`].flatMap((callee) => [
+    ban(`CallExpression[${callee}][arguments.${index}.value=${ACTIVE_ATTRIBUTE}]`, SET_ATTRIBUTE_MESSAGE),
+    ban(
+      `CallExpression[${callee}][arguments.${index}.expressions.length=0][arguments.${index}.quasis.0.value.cooked=${ACTIVE_ATTRIBUTE}]`,
+      SET_ATTRIBUTE_MESSAGE,
+    ),
+  ]),
+);
+
 const SECURITY_SYNTAX = [
   ban(`MemberExpression[computed=false][property.name=${SINK}]`, SINK_MESSAGE),
   ban(`MemberExpression[computed=true][property.value=${SINK}]`, SINK_MESSAGE),
@@ -48,10 +67,9 @@ const SECURITY_SYNTAX = [
   ban(`Property[key.value=${SINK}]`, SINK_MESSAGE),
   ban(`Literal[value=${SINK}]`, SINK_MESSAGE),
   ban(`TemplateLiteral[expressions.length=0][quasis.0.value.cooked=${SINK}]`, SINK_MESSAGE),
-  ban(
-    `CallExpression[callee.property.name='setAttribute'][arguments.0.value=/^(srcdoc|on[a-z]+)$/i]`,
-    'setAttribute with srcdoc or an event handler is banned: behavior lives in client controllers.',
-  ),
+  // a sink as a JSX attribute, as in <iframe srcdoc=...>
+  ban(`JSXAttribute[name.name=${SINK}]`, SINK_MESSAGE),
+  ...SET_ATTRIBUTE_SYNTAX,
   ban(`MemberExpression[object.name='document'][property.name='write']`, WRITE_MESSAGE),
   ban(`MemberExpression[object.name='document'][property.value='write']`, WRITE_MESSAGE),
   // reached through another object, as in window.document.write
@@ -83,22 +101,26 @@ const LISTENER_SYNTAX = ban(
 );
 
 // The pure layers run at build time without a DOM and never touch Node: every browser or Node
-// global that isn't part of the language is banned there. The compiler can't do this alone,
-// because Preact's JSX types bring the DOM library into every program that renders JSX.
+// global that isn't part of the language is banned there, and so is globalThis, the way around
+// that list. The compiler can't do this alone, because Preact's JSX types bring the DOM library
+// into every program that renders JSX.
 const LANGUAGE_GLOBALS = new Set(Object.keys(globals.es2024));
-const PURE_GLOBALS = [...new Set([...Object.keys(globals.browser), ...Object.keys(globals.node)])]
-  .filter((name) => !LANGUAGE_GLOBALS.has(name))
-  .sort()
-  .map((name) => ({
-    name,
-    message: `Models, views and site controllers are pure: no ${name} here. See ${LAYERS_ADR}.`,
-  }));
-const PURE_PROPERTIES = [
-  {
-    object: 'globalThis',
-    message: `Models, views and site controllers are pure: nothing reached through globalThis. See ${LAYERS_ADR}.`,
-  },
-];
+const PURE_GLOBALS = [
+  ...[...new Set([...Object.keys(globals.browser), ...Object.keys(globals.node)])]
+    .filter((name) => !LANGUAGE_GLOBALS.has(name))
+    .sort(),
+  'globalThis',
+].map((name) => ({
+  name,
+  message: `Models, views and site controllers are pure: no ${name} here. See ${LAYERS_ADR}.`,
+}));
+// an ambient declaration (declare const document, declare function fetch) would bring a global
+// back under a local name that the globals ban can't see
+const PURE_SYNTAX = ban(
+  '[declare=true]',
+  'Models, views and site controllers are pure: no declare, which could bring a global back under its own name.',
+  LAYERS_ADR,
+);
 const restrictImports = (outOfLayer) => [
   'error',
   {
@@ -218,10 +240,25 @@ export default [
   {
     files: [...layer('models'), ...layer('views'), ...layer('controllers/site')],
     ignores: TEST_FILES,
+    rules: { 'no-restricted-globals': ['error', ...PURE_GLOBALS] },
+  },
+  // the declare ban, with each layer's other bans repeated, since a later no-restricted-syntax
+  // replaces the earlier list instead of adding to it
+  {
+    files: [...layer('models'), ...layer('controllers/site')],
+    ignores: TEST_FILES,
+    rules: { 'no-restricted-syntax': ['error', ...SECURITY_SYNTAX, PURE_SYNTAX] },
+  },
+  {
+    files: layer('views'),
+    ignores: [...TEST_FILES, ...DOCUMENT_VIEW],
     rules: {
-      'no-restricted-globals': ['error', ...PURE_GLOBALS],
-      'no-restricted-properties': ['error', ...PURE_PROPERTIES],
+      'no-restricted-syntax': ['error', ...SECURITY_SYNTAX, ...VIEW_SYNTAX, SCRIPT_ELEMENT, PURE_SYNTAX],
     },
+  },
+  {
+    files: DOCUMENT_VIEW,
+    rules: { 'no-restricted-syntax': ['error', ...SECURITY_SYNTAX, ...VIEW_SYNTAX, PURE_SYNTAX] },
   },
   {
     files: layer('models'),

@@ -29,4 +29,14 @@ Object.assign(el, { srcdoc: 'x' }); // lint: no-restricted-syntax
 Object.assign(el, { 'srcdoc': 'x' }); // lint: no-restricted-syntax x2
 el.setAttribute('onclick', 'go()'); // lint: no-restricted-syntax
 el.setAttribute('srcdoc', 'x'); // lint: no-restricted-syntax x2
+el.setAttribute(`onclick`, 'go()'); // lint: no-restricted-syntax
+el['setAttribute']('onclick', 'go()'); // lint: no-restricted-syntax
+el.setAttributeNS(null, 'onclick', 'go()'); // lint: no-restricted-syntax
+el.setAttributeNS(null, `onload`, 'go()'); // lint: no-restricted-syntax
+el.setAttributeNS(null, 'srcdoc', 'x'); // lint: no-restricted-syntax x2
 el.setAttribute('title', 'fine');
+el.setAttributeNS(null, 'title', 'fine');
+
+// the pure-layer bans don't reach the client layer
+declare const extra: string;
+export const used = [extra, globalThis.location.href];

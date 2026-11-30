@@ -7,8 +7,9 @@ import '../controllers/site/routes.ts'; // lint: no-restricted-imports
 import '../platform/files.ts'; // lint: no-restricted-imports
 import { Shape } from './shape.ts'; // lint: @typescript-eslint/consistent-type-imports
 
-declare const el: Element;
-declare const sinks: {
+declare const el: Element; // lint: no-restricted-syntax
+declare function load(): void; // lint: no-restricted-syntax
+interface Sinks {
   createContextualFragment(html: string): void;
   setHTMLUnsafe(html: string): void;
   parseHTMLUnsafe(html: string): void;
@@ -16,13 +17,14 @@ declare const sinks: {
   srcdoc: string;
   writeln(html: string): void;
   ownerDocument: { write(html: string): void };
-};
+}
+declare const sinks: Sinks; // lint: no-restricted-syntax
 
 export const globals = [document, window, navigator, location, self, process, Buffer, fetch]; // lint: no-restricted-globals x8
 export const stored = localStorage.getItem('x'); // lint: no-restricted-globals
 export const wide = matchMedia('(min-width: 1px)').matches; // lint: no-restricted-globals
-export const reached = globalThis.document; // lint: no-restricted-properties
-export const fine = [Math.max(1, 2), JSON.stringify({}), new Map(), globalThis === globalThis];
+export const reached = globalThis.document; // lint: no-restricted-globals
+export const fine = [Math.max(1, 2), JSON.stringify({}), new Map(), load];
 
 el.innerHTML = 'x'; // lint: no-restricted-syntax
 el['outerHTML'] = 'x'; // lint: no-restricted-syntax x2
