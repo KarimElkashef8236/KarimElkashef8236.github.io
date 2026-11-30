@@ -1,7 +1,8 @@
 // Generic leak check for the repo, the build and the history: the dash family and hidden
 // characters, local paths, source maps, and (in the build) HTML comments and generator tags.
-// Commit messages may carry no trailers and no "generated with" line, and every commit has one
-// identity with a GitHub noreply address. Findings name the file and line, never the text.
+// Commit messages may carry no trailers (nor anything shaped like one at the end) and no
+// "generated with" line, and every commit has one identity with a GitHub noreply address.
+// Findings name the file and line, never the text.
 // Usage: node tooling/leak-check.ts [--files] [--history]
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -17,6 +18,7 @@ export type LeakKind =
   | 'html-comment'
   | 'generator-meta'
   | 'trailer'
+  | 'trailer-like'
   | 'generated-line';
 
 export interface Leak {
@@ -71,14 +73,26 @@ function run(command: string, args: readonly string[], input?: string): Promise<
   });
 }
 
-const GENERATED = new RegExp(`^${['Generated', 'with'].join('\\s+')}\\b`, 'im');
+// at a line start, maybe behind an emoji, a bullet or other non-letters
+const GENERATED = new RegExp(`^[^\\p{L}\\n]*${['Generated', 'with'].join('\\s+')}\\b`, 'imu');
+const TRAILER_LIKE = /^[A-Za-z0-9-]+:\s\S/;
+
+// any "Key: value" line in the last paragraph, when there's a body at all (the subject is the
+// first paragraph). git only calls a block trailers when most of it looks like them.
+function hasTrailerLikeLine(message: string): boolean {
+  const paragraphs = message.trim().split(/\n[ \t]*\n/);
+  if (paragraphs.length < 2) return false;
+  return (paragraphs.at(-1) ?? '').split('\n').some((line) => TRAILER_LIKE.test(line));
+}
 
 export async function commitMessageLeaks(message: string, hash: string): Promise<Leak[]> {
   const source = `commit ${hash}`;
   const leaks: Leak[] = [];
-  // git's own trailer parser, so no trailer word has to be spelled out here
-  const trailers = (await run('git', ['interpret-trailers', '--parse'], message)).trim();
+  // git's own trailer parser, so no trailer word has to be spelled out here. --no-divider reads
+  // past a "---" line, which git would otherwise take as the start of a patch.
+  const trailers = (await run('git', ['interpret-trailers', '--parse', '--no-divider'], message)).trim();
   if (trailers !== '') leaks.push({ source, line: 0, kind: 'trailer' });
+  else if (hasTrailerLikeLine(message)) leaks.push({ source, line: 0, kind: 'trailer-like' });
   if (GENERATED.test(message)) leaks.push({ source, line: 0, kind: 'generated-line' });
   leaks.push(...findLeaks(message, source, { dist: false }));
   return leaks;

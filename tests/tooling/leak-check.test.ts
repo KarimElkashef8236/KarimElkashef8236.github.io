@@ -93,10 +93,39 @@ describe('commit messages', () => {
     ]);
   });
 
+  it('reads trailers past a three-dash line, not just before it', async () => {
+    expect(
+      (await commitMessageLeaks(`fix: y\n\n---\n\n${PLAIN_TRAILER}\n`, 'abc123')).map((l) => l.kind),
+    ).toEqual(['trailer']);
+  });
+
+  it("flags a trailer-like line in the last paragraph that git wouldn't call a trailer", async () => {
+    const message = `feat: x\n\nSome words first.\n${ATTRIBUTION_TRAILER}\n`;
+    expect((await commitMessageLeaks(message, 'abc123')).map((l) => l.kind)).toEqual(['trailer-like']);
+  });
+
+  it('a key and colon in the subject or a middle paragraph is fine', async () => {
+    expect(await commitMessageLeaks('fix: a thing\n\nNote: this part.\n\nMore words.\n', 'abc123')).toEqual(
+      [],
+    );
+  });
+
   it('flags a generated-with line', async () => {
     expect((await commitMessageLeaks(`docs: z\n\n${GENERATED_LINE}\n`, 'abc123')).map((l) => l.kind)).toEqual(
       ['generated-line'],
     );
+  });
+
+  it('flags a generated-with line behind an emoji or other non-letters', async () => {
+    for (const prefix of [`${char(0x1f916)} `, '- ', '> ']) {
+      const message = `docs: z\n\n${prefix}${GENERATED_LINE}\n`;
+      expect((await commitMessageLeaks(message, 'abc123')).map((l) => l.kind)).toEqual(['generated-line']);
+    }
+  });
+
+  it('the words mid-line or inside a longer word are fine', async () => {
+    const lower = GENERATED_LINE.toLowerCase();
+    expect(await commitMessageLeaks(`docs: z\n\nIds are ${lower}.\nRe${lower}.\n`, 'abc123')).toEqual([]);
   });
 
   it('flags dashes in a message too', async () => {
