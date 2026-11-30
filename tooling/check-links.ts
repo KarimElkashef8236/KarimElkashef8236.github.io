@@ -53,9 +53,20 @@ async function htmlPages(distDir: string): Promise<string[]> {
     .sort();
 }
 
+// a bad percent escape (as in /50%-off) can't name any file or id, so it's a broken link
+function decoded(text: string): string | null {
+  try {
+    return decodeURIComponent(text);
+  } catch (error) {
+    if (error instanceof URIError) return null;
+    throw error;
+  }
+}
+
 // the dist file a site path is served from, the way GitHub Pages resolves it
 function fileFor(distDir: string, sitePath: string): string | null {
-  const path = decodeURIComponent(sitePath).replace(/^\/+/, '');
+  const path = decoded(sitePath)?.replace(/^\/+/, '');
+  if (path === undefined) return null;
   const candidates = path === '' || path.endsWith('/') ? [`${path}index.html`] : [path, `${path}/index.html`];
   for (const candidate of candidates) {
     const normal = posix.normalize(candidate);
@@ -88,8 +99,9 @@ export async function checkLinks(
         continue;
       }
       const target = fileFor(distDir, url.pathname);
-      const fragment = decodeURIComponent(url.hash.slice(1));
-      const fragmentOk = fragment === '' || (target !== null && ids.get(target)?.has(fragment) === true);
+      const fragment = decoded(url.hash.slice(1));
+      const fragmentOk =
+        fragment === '' || (fragment !== null && target !== null && ids.get(target)?.has(fragment) === true);
       if (target === null || !fragmentOk) broken.push({ page, url: raw });
     }
   }

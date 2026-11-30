@@ -74,6 +74,13 @@ describe('checkLinks', () => {
     expect(result.broken.map((b) => b.url)).toEqual(['#description']);
   });
 
+  it('a malformed percent escape is a broken link, not a crash', async () => {
+    const result = await checkLinks(
+      await dist({ ...clean, 'index.html': html('<a href="/50%-off">x</a> <a href="#100%">y</a>') }),
+    );
+    expect(result.broken.map((b) => b.url)).toEqual(['#100%', '/50%-off']);
+  });
+
   it('a broken srcset candidate or poster is caught', async () => {
     const result = await checkLinks(
       await dist({
